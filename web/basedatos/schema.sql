@@ -16,16 +16,36 @@ CREATE TABLE IF NOT EXISTS usuarios (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_usuarios_email ON usuarios (lower(email));
 
 
+--Tipos de planta (Girasol, Cactus...) con sus condiciones ideales.
+--Los rangos admiten NULL si todavía no se conocen para ese tipo.
+CREATE TABLE IF NOT EXISTS perfil_planta (
+    id_perfil          INTEGER      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre_perfil      VARCHAR(100) NOT NULL UNIQUE,
+    descripcion_perfil TEXT,
+    temperatura_min    NUMERIC(4,1),                                       -- °C
+    temperatura_max    NUMERIC(4,1),
+    humedad_min        NUMERIC(4,1) CHECK (humedad_min BETWEEN 0 AND 100),  -- % humedad del suelo
+    humedad_max        NUMERIC(4,1) CHECK (humedad_max BETWEEN 0 AND 100),
+    luz_min            REAL         CHECK (luz_min >= 0),                   -- % de luz
+    luz_max            REAL         CHECK (luz_max >= 0),
+    CHECK (temperatura_min <= temperatura_max),
+    CHECK (humedad_min <= humedad_max),
+    CHECK (luz_min <= luz_max)
+);
+
+
 CREATE TABLE IF NOT EXISTS plantas (
     id_planta          INTEGER      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_usuario         INTEGER      NOT NULL REFERENCES usuarios (id_usuario) ON DELETE CASCADE,
-    tipo_planta        VARCHAR(100) NOT NULL,
+    --Sin ON DELETE: no se puede borrar un perfil mientras alguna planta lo use
+    id_perfil          INTEGER      NOT NULL REFERENCES perfil_planta (id_perfil),
     nombre_planta      VARCHAR(100) NOT NULL,
     descripcion_planta TEXT,
     fecha_alta         TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_plantas_usuario ON plantas (id_usuario);
+CREATE INDEX IF NOT EXISTS idx_plantas_perfil  ON plantas (id_perfil);
 
 
 --Melodías del buzzer que se desbloquean con puntos en la tienda

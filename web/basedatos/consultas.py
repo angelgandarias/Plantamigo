@@ -12,7 +12,7 @@ class ErrorConsultaBD(Exception):
 # Consulta SQL
 SQL_DIA = """
     SELECT p.nombre_planta,
-           p.tipo_planta,
+           pf.nombre_perfil                        AS tipo_planta,
            count(*)                                AS lecturas,
            round(avg(d.temperatura), 1)            AS temperatura_media,
            round(min(d.temperatura), 1)            AS temperatura_min,
@@ -22,9 +22,10 @@ SQL_DIA = """
            round(avg(d.calidad_aire)::numeric, 1)  AS calidad_aire_media
     FROM datos_planta d
     JOIN plantas p USING (id_planta)
+    JOIN perfil_planta pf USING (id_perfil)
     WHERE d.fecha >= %(dia)s::timestamp AT TIME ZONE '{zona}'
       AND d.fecha <  (%(dia)s::date + 1)::timestamp AT TIME ZONE '{zona}'
-    GROUP BY p.id_planta, p.nombre_planta, p.tipo_planta
+    GROUP BY p.id_planta, p.nombre_planta, pf.nombre_perfil
     ORDER BY p.nombre_planta
 """.format(zona=ZONA_HORARIA)
 
