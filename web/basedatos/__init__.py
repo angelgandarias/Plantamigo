@@ -115,28 +115,47 @@ def sumar_puntos(id_usuario, puntos):
 
 #---------- Plantas ----------
 
-def crear_planta(id_usuario, tipo_planta, nombre_planta, descripcion_planta=None):
+def perfiles_planta():
+    """Lista de perfiles (tipos de planta) disponibles, ordenada por nombre."""
+    with conectar() as conexion:
+        return conexion.execute("SELECT * FROM perfil_planta ORDER BY nombre_perfil").fetchall()
+
+
+def crear_planta(id_usuario, id_perfil, nombre_planta, descripcion_planta=None):
     with conectar() as conexion:
         fila = conexion.execute(
-            """INSERT INTO plantas (id_usuario, tipo_planta, nombre_planta, descripcion_planta)
+            """INSERT INTO plantas (id_usuario, id_perfil, nombre_planta, descripcion_planta)
                VALUES (%s, %s, %s, %s) RETURNING id_planta""",
-            (id_usuario, tipo_planta, nombre_planta, descripcion_planta),
+            (id_usuario, id_perfil, nombre_planta, descripcion_planta),
         ).fetchone()
     return fila["id_planta"]
+
+
+#Columnas de la planta más su perfil. El nombre del perfil se devuelve como
+#"tipo_planta" para que el chat y el calendario no tengan que cambiar.
+SQL_PLANTA_CON_PERFIL = """
+    SELECT p.*,
+           pf.nombre_perfil AS tipo_planta,
+           pf.temperatura_min, pf.temperatura_max,
+           pf.humedad_min, pf.humedad_max,
+           pf.luz_min, pf.luz_max
+    FROM plantas p
+    JOIN perfil_planta pf USING (id_perfil)
+"""
 
 
 def obtener_planta(id_planta):
     """Devuelve el perfil de una planta, o None si no existe."""
     with conectar() as conexion:
         return conexion.execute(
-            "SELECT * FROM plantas WHERE id_planta = %s", (id_planta,)
+            SQL_PLANTA_CON_PERFIL + "WHERE p.id_planta = %s", (id_planta,)
         ).fetchone()
 
 
 def plantas_de_usuario(id_usuario):
     with conectar() as conexion:
         return conexion.execute(
-            "SELECT * FROM plantas WHERE id_usuario = %s ORDER BY id_planta", (id_usuario,)
+            SQL_PLANTA_CON_PERFIL + "WHERE p.id_usuario = %s ORDER BY p.id_planta", (id_usuario,)
         ).fetchall()
 
 

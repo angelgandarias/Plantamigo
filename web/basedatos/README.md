@@ -100,6 +100,7 @@ al portátil), cambia `localhost` por la IP de ese equipo.
 
 ```
 usuarios 1──N plantas 1──N datos_planta
+perfil_planta 1──N plantas
 usuarios N──M canciones   (a través de usuarios_canciones)
 ```
 
@@ -114,13 +115,27 @@ usuarios N──M canciones   (a través de usuarios_canciones)
 | `puntos` | entero | Empieza en 0, nunca negativo. |
 | `fecha_registro` | fecha y hora | Automática. |
 
+**`perfil_planta`** (tipos de planta y sus condiciones ideales)
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `id_perfil` | entero | Clave primaria, automática. |
+| `nombre_perfil` | texto (100) | Único. Por ejemplo, "Girasol". |
+| `descripcion_perfil` | texto | Opcional. |
+| `temperatura_min` / `temperatura_max` | decimal | °C. Opcionales. |
+| `humedad_min` / `humedad_max` | decimal | % de humedad del suelo, entre 0 y 100. Opcionales. |
+| `luz_min` / `luz_max` | real | % de luz. Opcionales. |
+
+Los perfiles iniciales (Girasol, Cactus, Poto) se cargan desde `datos_iniciales.sql`.
+No se puede borrar un perfil mientras alguna planta lo use.
+
 **`plantas`**
 
 | Columna | Tipo | Notas |
 |---|---|---|
 | `id_planta` | entero | Clave primaria, automática. Es el valor de `ID_PLANTA`. |
 | `id_usuario` | entero | Dueño de la planta. |
-| `tipo_planta` | texto (100) | Por ejemplo, "Girasol". |
+| `id_perfil` | entero | Tipo de planta: clave foránea a `perfil_planta`. |
 | `nombre_planta` | texto (100) | El nombre que le pone el usuario. |
 | `descripcion_planta` | texto | Opcional. |
 | `fecha_alta` | fecha y hora | Automática. |
@@ -171,9 +186,13 @@ gestionar conexiones a mano. Las filas se devuelven como **diccionarios**
 
 | Función | Devuelve |
 |---|---|
-| `crear_planta(id_usuario, tipo_planta, nombre_planta, descripcion_planta=None)` | `id_planta` |
+| `perfiles_planta()` | lista de dicts con todos los perfiles |
+| `crear_planta(id_usuario, id_perfil, nombre_planta, descripcion_planta=None)` | `id_planta` |
 | `obtener_planta(id_planta)` | dict de la planta o `None` (lo usa el chat para el perfil) |
 | `plantas_de_usuario(id_usuario)` | lista de dicts |
+
+`obtener_planta` y `plantas_de_usuario` devuelven también los datos del perfil:
+`tipo_planta` (el nombre del perfil) y los rangos `temperatura_min`, `luz_max`, etc.
 
 ### Lecturas de sensores
 
@@ -197,7 +216,7 @@ Si creasteis la base de datos **sin** `--prueba`, no hay ninguna planta y
 (con `DATABASE_URL` definida):
 
 ```bash
-python -c "from basedatos import crear_usuario, crear_planta; u = crear_usuario('borja', 'borja@example.com', '1234'); print('ID_PLANTA =', crear_planta(u, 'Girasol', 'Sunny'))"
+python -c "from basedatos import crear_usuario, crear_planta, perfiles_planta; u = crear_usuario('borja', 'borja@example.com', '1234'); girasol = next(p['id_perfil'] for p in perfiles_planta() if p['nombre_perfil'] == 'Girasol'); print('ID_PLANTA =', crear_planta(u, girasol, 'Sunny'))"
 ```
 
 ## 6. Media de las 7 últimas lecturas y limpieza

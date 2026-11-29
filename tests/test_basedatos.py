@@ -26,6 +26,11 @@ def bd(monkeypatch):
     return basedatos
 
 
+def perfil(bd, nombre):
+    """id_perfil de uno de los perfiles que carga datos_iniciales.sql."""
+    return next(p["id_perfil"] for p in bd.perfiles_planta() if p["nombre_perfil"] == nombre)
+
+
 def test_crear_esquema_es_idempotente(bd):
     bd.crear_esquema()
 
@@ -67,7 +72,7 @@ def test_usuario_google(bd):
 
 def test_lecturas_de_planta(bd):
     id_usuario = bd.crear_usuario("ana", "ana@example.com", "x")
-    id_planta = bd.crear_planta(id_usuario, "Girasol", "Sunny")
+    id_planta = bd.crear_planta(id_usuario, perfil(bd, "Girasol"), "Sunny")
 
     bd.guardar_lectura(id_planta, temperatura=21.4, humedad=55)
     bd.guardar_lectura(id_planta, luz=300.5)
@@ -80,15 +85,16 @@ def test_lecturas_de_planta(bd):
 
 
 def test_obtener_planta(bd):
-    id_planta = bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), "Girasol", "Sunny", "En el balcón")
+    id_planta = bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), perfil(bd, "Girasol"), "Sunny", "En el balcón")
     planta = bd.obtener_planta(id_planta)
     assert (planta["nombre_planta"], planta["tipo_planta"]) == ("Sunny", "Girasol")
     assert planta["descripcion_planta"] == "En el balcón"
+    assert planta["luz_min"] is not None  #trae también los rangos del perfil
     assert bd.obtener_planta(id_planta + 1) is None
 
 
 def test_media_y_limpieza(bd):
-    id_planta = bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), "Girasol", "Sunny")
+    id_planta = bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), perfil(bd, "Girasol"), "Sunny")
     assert bd.media_y_limpieza(id_planta) is None  #sin lecturas
 
     #10 lecturas, una por minuto, con humedad 10, 20, ..., 100
@@ -108,8 +114,20 @@ def test_media_y_limpieza(bd):
     assert len(bd.ultimas_lecturas(id_planta)) == 7
 
 
+def test_perfil_inexistente(bd):
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), 999999, "Sunny")
+
+
+def test_no_se_borra_un_perfil_en_uso(bd):
+    bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), perfil(bd, "Girasol"), "Sunny")
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        with bd.conectar() as conexion:
+            conexion.execute("DELETE FROM perfil_planta WHERE nombre_perfil = 'Girasol'")
+
+
 def test_humedad_fuera_de_rango(bd):
-    id_planta = bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), "Cactus", "Pinchos")
+    id_planta = bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), perfil(bd, "Cactus"), "Pinchos")
     with pytest.raises(psycopg.errors.CheckViolation):
         bd.guardar_lectura(id_planta, humedad=120)
 

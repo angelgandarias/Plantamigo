@@ -7,10 +7,12 @@ INSERT INTO usuarios (nombre_usuario, email, contrasena_hash, puntos) VALUES
     ('ana',   'ana@example.com',   'hash_de_prueba', 50),
     ('mikel', 'mikel@example.com', 'hash_de_prueba', 5);
 
-INSERT INTO plantas (id_usuario, tipo_planta, nombre_planta, descripcion_planta)
-SELECT id_usuario, 'Girasol', 'Sunny', 'En el balcón' FROM usuarios WHERE nombre_usuario = 'ana'
+INSERT INTO plantas (id_usuario, id_perfil, nombre_planta, descripcion_planta)
+SELECT u.id_usuario, pf.id_perfil, 'Sunny', 'En el balcón'
+FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'ana' AND pf.nombre_perfil = 'Girasol'
 UNION ALL
-SELECT id_usuario, 'Cactus', 'Pinchos', NULL FROM usuarios WHERE nombre_usuario = 'mikel';
+SELECT u.id_usuario, pf.id_perfil, 'Pinchos', NULL
+FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'mikel' AND pf.nombre_perfil = 'Cactus';
 
 INSERT INTO canciones (nombre_cancion, precio_puntos) VALUES
     ('Cumpleaños feliz', 20),
@@ -38,8 +40,10 @@ COMMIT;
 --===== Consultas de comprobación =====
 
 --Plantas con su dueño
-SELECT u.nombre_usuario, p.nombre_planta, p.tipo_planta
-FROM plantas p JOIN usuarios u USING (id_usuario);
+SELECT u.nombre_usuario, p.nombre_planta, pf.nombre_perfil
+FROM plantas p
+JOIN usuarios u USING (id_usuario)
+JOIN perfil_planta pf USING (id_perfil);
 
 --Canciones desbloqueadas por usuario
 SELECT u.nombre_usuario, c.nombre_cancion, c.precio_puntos
