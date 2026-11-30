@@ -31,6 +31,7 @@ from basedatos.consultas import datos_del_dia, ErrorConexionBD, ErrorConsultaBD
 from basedatos import obtener_planta, usuario_google
 from ciclo_solar import es_de_dia
 from asistente import responder, ErrorAsistente, HistorialNoValido
+from rangos import rangos_de
 from datetime import datetime
 from sensores.LED import aviso_sed
  
@@ -81,8 +82,6 @@ def lector_en_segundo_plano():
         ultima["hora"] = time.time()
         time.sleep(INTERVALO)
 
-UMBRAL_SECO = 35
-
 def avisar_sed():
     with sonando:
         aviso_sed()
@@ -100,10 +99,12 @@ def lector_humedad_en_segundo_plano():
             ultima_humedad["humedad"] = round(humedad, 1)
             ultima_humedad["hora"] = time.time()
 
-            if humedad < UMBRAL_SECO and not sed_avisada:
+            # La tierra está seca por debajo de la humedad mínima del perfil de la planta
+            umbral_seco = rangos_de(perfil_planta())["humedad_min"]
+            if humedad < umbral_seco and not sed_avisada:
                 threading.Thread(target=avisar_sed, daemon=True).start()
                 sed_avisada = True
-            elif humedad >= UMBRAL_SECO:
+            elif humedad >= umbral_seco:
                 sed_avisada = False
         time.sleep(INTERVALO)
 
@@ -255,15 +256,36 @@ def api_dia(fecha):
         return jsonify(error="consulta", mensaje="La base de datos ha dado un error al consultar"), 500
 
 
-#Sin ID_PLANTA o sin BD, el chat funciona con un perfil genérico
+#El perfil de la planta no cambia: se lee de la BD una sola vez y se guarda en memoria.
+#Si se modifica el perfil (o ID_PLANTA) hay que reiniciar la app para que lo note.
+#Si la BD falla, se reintenta pasado este tiempo (el hilo de humedad lo pide cada INTERVALO s).
+REINTENTO_PERFIL = 60
+_perfil = {"planta": None, "leido": False, "ultimo_fallo": None}
+
+
+#Sin ID_PLANTA o sin BD devuelve None, y el chat, el aviso de sed y la página
+#usan los rangos por defecto (ver rangos.py)
 def perfil_planta():
-    if not ID_PLANTA:
+    if not ID_PLANTA or _perfil["leido"]:
+        return _perfil["planta"]
+    fallo = _perfil["ultimo_fallo"]
+    if fallo is not None and time.time() - fallo < REINTENTO_PERFIL:
         return None
     try:
-        return obtener_planta(int(ID_PLANTA))
+        _perfil["planta"] = obtener_planta(int(ID_PLANTA))
+        _perfil["leido"] = True
     except Exception as error:
         print(f"[BD] No se pudo leer el perfil de la planta: {error}")
-        return None
+        _perfil["ultimo_fallo"] = time.time()
+    return _perfil["planta"]
+
+
+#Rangos ideales de la planta para las tarjetas de la página principal
+@app.route("/api/perfil")
+def api_perfil():
+    planta = perfil_planta() or {}
+    return jsonify(nombre=planta.get("nombre_planta"), tipo=planta.get("tipo_planta"),
+                   rangos=rangos_de(planta))
 
 
 @app.route("/api/chat", methods=["POST"])

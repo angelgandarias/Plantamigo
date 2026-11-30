@@ -70,18 +70,34 @@
   </div>
 
   <script>
+    // Rangos ideales del perfil de la planta (/api/perfil). Hasta que llegan, o si falla
+    // la petición, se usan los mismos valores por defecto que en rangos.py.
+    // luz_max null = sin límite de luz por arriba.
+    let rangos = {
+      temperatura_min: 12, temperatura_max: 25,
+      humedad_min: 35, humedad_max: 70,
+      luz_min: 40, luz_max: null,
+    };
+
+    async function cargarPerfil() {
+      try {
+        const r = await fetch("/api/perfil");
+        rangos = (await r.json()).rangos;
+      } catch (err) {
+        // Se quedan los rangos por defecto
+      }
+    }
+
     function estadoTemperatura(t) {
-      if (t >= 30) return { icono: "🔥", mensaje: "It's very hot. You should water the plant." };
-      if (t >= 25) return { icono: "☀️", mensaje: "It's hot, keep an eye on the plant so it doesn't dry out." };
-      if (t >= 12) return { icono: "🪴", mensaje: "The temperature is just right, the plant is happy!" };
+      if (t > rangos.temperatura_max) return { icono: "🔥", mensaje: "It's too hot for the plant. Move it to a cooler spot and check the soil." };
+      if (t >= rangos.temperatura_min) return { icono: "🪴", mensaje: "The temperature is just right, the plant is happy!" };
       return { icono: "❄️", mensaje: "It's cold, put the plant in a warmer spot." };
     }
 
     function estadoLuz(l) {
-      //TODO: Esto deberá cambiar cuando introduzcamos los perfiles de planta
-      if (l >= 40) return { icono: "🪴", mensaje: "The lighting is just right, the plant is happy!" };
-      if (l >= 12) return { icono: "🌒", mensaje: "There's low light. You should move the plant." };
-      return { icono: "🌑", mensaje: "There's no light, move the plant!" };
+      if (rangos.luz_max !== null && l > rangos.luz_max) return { icono: "😎", mensaje: "There's too much light. Move the plant to a shadier spot." };
+      if (l >= rangos.luz_min) return { icono: "🪴", mensaje: "The lighting is just right, the plant is happy!" };
+      return { icono: "🌒", mensaje: "There's low light. You should move the plant." };
     }
 
     async function actualizarTemperatura() {
@@ -142,15 +158,14 @@
       document.getElementById("aviso").hidden = true;
     }
 
-    // Umbrales orientativos: ajústalos al calibrar los sensores
     function estadoHumedad(h) {
       if (h-prevHumVal > 15) tocarMelodia()
       prevHumVal = h
-      if (h >= 70) {
+      if (h > rangos.humedad_max) {
         avisoSecoMostrado = false
         return { icono: "💦", mensaje: "The soil is very damp; there’s no need to water it." };
       }
-      if (h >= 35) {
+      if (h >= rangos.humedad_min) {
         avisoSecoMostrado = false
         return { icono: "🪴", mensaje: "The humidity is just right; the plant is happy!" };
       }
@@ -231,13 +246,18 @@
       boton.disabled = false;
     }
 
-    cargarCanciones();
-    actualizarTemperatura();
-    actualizarLuz();
-    actualizarHumedad();
-    setInterval(actualizarHumedad, 5000);
-    setInterval(actualizarTemperatura, 5000);
-    setInterval(actualizarLuz, 5000);  
+    // Primero los rangos, para que la primera lectura ya se interprete con el perfil
+    async function iniciar() {
+      cargarCanciones();
+      await cargarPerfil();
+      actualizarTemperatura();
+      actualizarLuz();
+      actualizarHumedad();
+      setInterval(actualizarHumedad, 5000);
+      setInterval(actualizarTemperatura, 5000);
+      setInterval(actualizarLuz, 5000);
+    }
+    iniciar();
   </script>
 </body>
 </html>

@@ -68,6 +68,39 @@ def test_prompt_sin_planta_ni_lecturas():
     assert prompt.count("sin datos (el sensor no responde)") == 3
 
 
+def test_prompt_sin_perfil_usa_los_umbrales_de_siempre():
+    prompt = asistente.construir_system_prompt(None, SENSORES)
+    assert "menos de 12 °C es frío; de 12 a 25 °C estás a gusto; de 25 a 30 °C hace calor; 30 °C o más" in prompt
+    assert "menos de 35 % está seca" in prompt and "de 35 a 70 % está bien" in prompt
+    assert "menos de 12 % es casi oscuridad; de 12 a 40 % es poca luz; 40 % o más está bien." in prompt
+
+
+def test_prompt_usa_los_rangos_del_perfil():
+    from decimal import Decimal  #NUMERIC llega de la BD como Decimal
+    cactus = {**PLANTA, "tipo_planta": "Cactus",
+              "temperatura_min": Decimal("15.0"), "temperatura_max": Decimal("35.0"),
+              "humedad_min": Decimal("10.0"), "humedad_max": Decimal("30.0"),
+              "luz_min": 60.0, "luz_max": 100.0}
+    prompt = asistente.construir_system_prompt(cactus, SENSORES)
+    assert "menos de 15 °C es frío; de 15 a 35 °C estás a gusto; de 35 a 40 °C hace calor; 40 °C o más" in prompt
+    assert "menos de 10 % está seca" in prompt and "más de 30 % está muy húmeda" in prompt
+    assert "de 12 a 60 % es poca luz; 60 % o más está bien." in prompt
+
+
+def test_prompt_rangos_a_null_y_luz_maxima():
+    poto = {**PLANTA, "temperatura_min": None, "temperatura_max": None,
+            "humedad_min": 40, "humedad_max": 70, "luz_min": 20.0, "luz_max": 60.0}
+    prompt = asistente.construir_system_prompt(poto, SENSORES)
+    assert "de 12 a 25 °C estás a gusto" in prompt  #NULL -> valor por defecto
+    assert "de 20 a 60 % está bien; más de 60 % es demasiada luz" in prompt
+
+
+def test_prompt_luz_minima_por_debajo_de_la_oscuridad():
+    sombra = {**PLANTA, "luz_min": 5.0}
+    prompt = asistente.construir_system_prompt(sombra, SENSORES)
+    assert "menos de 5 % es casi oscuridad; 5 % o más está bien." in prompt
+
+
 # ---------- Historial ----------
 
 def test_historial_se_convierte_al_formato_del_llm():

@@ -15,6 +15,11 @@ import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+try:
+    from rangos import rangos_de  #app.py: con la carpeta web en el path
+except ImportError:
+    from web.rangos import rangos_de  #tests: importan web.asistente desde la raíz
+
 ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 TIEMPO_MAXIMO = 30  #segundos esperando al LLM
 
@@ -38,10 +43,44 @@ def _valor(valor, unidad):
     return "sin datos (el sensor no responde)" if valor is None else f"{valor} {unidad}"
 
 
+#Provisional, hasta decidir cómo se trata: "mucho calor" empieza este número de grados
+#por encima de temperatura_max (el perfil solo guarda mínimo y máximo).
+MARGEN_MUCHO_CALOR = 5
+#Por debajo de este % de luz se considera casi oscuridad, sea cual sea la planta.
+LUZ_OSCURIDAD = 12
+
+
+def _num(valor):
+    """18.0 -> "18", 22.5 -> "22.5" (vale para int, float y Decimal)."""
+    return f"{float(valor):g}"
+
+
+def _interpretacion(r):
+    """Texto de "Cómo interpretar los datos" con los rangos de la planta."""
+    t_min, t_max = _num(r["temperatura_min"]), _num(r["temperatura_max"])
+    t_mucho = _num(float(r["temperatura_max"]) + MARGEN_MUCHO_CALOR)
+    h_min, h_max = _num(r["humedad_min"]), _num(r["humedad_max"])
+    oscuridad = min(LUZ_OSCURIDAD, float(r["luz_min"]))
+
+    luz = f"menos de {_num(oscuridad)} % es casi oscuridad; "
+    if oscuridad < float(r["luz_min"]):
+        luz += f"de {_num(oscuridad)} a {_num(r['luz_min'])} % es poca luz; "
+    if r["luz_max"] is not None and float(r["luz_max"]) < 100:
+        luz += (f"de {_num(r['luz_min'])} a {_num(r['luz_max'])} % está bien; "
+                f"más de {_num(r['luz_max'])} % es demasiada luz y te puedes quemar.")
+    else:
+        luz += f"{_num(r['luz_min'])} % o más está bien."
+
+    return f"""- Temperatura: menos de {t_min} °C es frío; de {t_min} a {t_max} °C estás a gusto; de {t_max} a {t_mucho} °C hace calor; {t_mucho} °C o más, mucho calor y necesitas agua.
+- Humedad de la tierra: menos de {h_min} % está seca y necesitas que te rieguen; de {h_min} a {h_max} % está bien; más de {h_max} % está muy húmeda y no hay que regar.
+- Luz: {luz} De noche es normal tener poca luz: no pidas que te muevan por eso."""
+
+
 def construir_system_prompt(planta, sensores, ahora=None):
     """Prompt de sistema con el perfil de la planta y los datos actuales de los sensores.
 
-    planta:   dict con nombre_planta, tipo_planta y descripcion_planta, o None.
+    planta:   dict con nombre_planta, tipo_planta, descripcion_planta y los rangos del
+              perfil (temperatura_min, luz_max...), o None.
     sensores: dict con temperatura, humedad, luz, es_de_dia y antiguedad_s.
     """
     ahora = ahora or datetime.now(ZONA_HORARIA)
@@ -68,10 +107,8 @@ Tu objetivo es que aprenda a cuidarte y a querer la naturaleza.
 - Luz: {_valor(sensores.get("luz"), "%")}
 - Ahora es {momento}; hora local: {ahora:%H:%M} del {ahora:%d/%m/%Y}
 
-## Cómo interpretar los datos
-- Temperatura: menos de 12 °C es frío; de 12 a 25 °C estás a gusto; de 25 a 30 °C hace calor; 30 °C o más, mucho calor y necesitas agua.
-- Humedad de la tierra: menos de 35 % está seca y necesitas que te rieguen; de 35 a 70 % está bien; más de 70 % está muy húmeda y no hay que regar.
-- Luz: menos de 12 % es casi oscuridad; de 12 a 40 % es poca luz; 40 % o más está bien. De noche es normal tener poca luz: no pidas que te muevan por eso.
+## Cómo interpretar los datos (según lo que necesita una planta de tu tipo)
+{_interpretacion(rangos_de(planta))}
 
 ## Normas
 - Habla siempre en primera persona, como la planta, con un tono cariñoso, alegre y sencillo, apto para niños.
