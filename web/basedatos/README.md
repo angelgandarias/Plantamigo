@@ -120,13 +120,13 @@ usuarios N──M canciones   (a través de usuarios_canciones)
 | Columna | Tipo | Notas |
 |---|---|---|
 | `id_perfil` | entero | Clave primaria, automática. |
-| `nombre_perfil` | texto (100) | Único. Por ejemplo, "Girasol". |
+| `nombre_perfil` | texto (100) | Único. Por ejemplo, "Hortensia". |
 | `descripcion_perfil` | texto | Opcional. |
 | `temperatura_min` / `temperatura_max` | decimal | °C. Opcionales. |
 | `humedad_min` / `humedad_max` | decimal | % de humedad del suelo, entre 0 y 100. Opcionales. |
 | `luz_min` / `luz_max` | real | % de luz. Opcionales. |
 
-Los perfiles iniciales (Girasol, Cactus, Poto) se cargan desde `datos_iniciales.sql`.
+Los perfiles iniciales (Hortensia, Poto, Geranio, Helecho de Boston, Costilla de Adán, Lengua de suegra, Camelia, Cinta) se cargan desde `datos_iniciales.sql`.
 No se puede borrar un perfil mientras alguna planta lo use.
 
 **`plantas`**
@@ -216,7 +216,7 @@ Si creasteis la base de datos **sin** `--prueba`, no hay ninguna planta y
 (con `DATABASE_URL` definida):
 
 ```bash
-python -c "from basedatos import crear_usuario, crear_planta, perfiles_planta; u = crear_usuario('borja', 'borja@example.com', '1234'); girasol = next(p['id_perfil'] for p in perfiles_planta() if p['nombre_perfil'] == 'Girasol'); print('ID_PLANTA =', crear_planta(u, girasol, 'Sunny'))"
+python -c "from basedatos import crear_usuario, crear_planta, perfiles_planta; u = crear_usuario('borja', 'borja@example.com', '1234'); hortensia = next(p['id_perfil'] for p in perfiles_planta() if p['nombre_perfil'] == 'Hortensia'); print('ID_PLANTA =', crear_planta(u, hortensia, 'Sunny'))"
 ```
 
 ## 6. Media de las 7 últimas lecturas y limpieza

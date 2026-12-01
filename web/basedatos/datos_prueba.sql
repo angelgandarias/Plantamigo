@@ -9,10 +9,10 @@ INSERT INTO usuarios (nombre_usuario, email, contrasena_hash, puntos) VALUES
 
 INSERT INTO plantas (id_usuario, id_perfil, nombre_planta, descripcion_planta)
 SELECT u.id_usuario, pf.id_perfil, 'Sunny', 'En el balcón'
-FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'ana' AND pf.nombre_perfil = 'Girasol'
+FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'ana' AND pf.nombre_perfil = 'Hortensia'
 UNION ALL
 SELECT u.id_usuario, pf.id_perfil, 'Pinchos', NULL
-FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'mikel' AND pf.nombre_perfil = 'Cactus';
+FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'mikel' AND pf.nombre_perfil = 'Lengua de suegra';
 
 INSERT INTO canciones (nombre_cancion, precio_puntos) VALUES
     ('Cumpleaños feliz', 20),
