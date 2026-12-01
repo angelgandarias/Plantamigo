@@ -5,7 +5,7 @@ import time
  
 import secrets
 
-from flask import Flask, jsonify, render_template, request, session
+from flask import Flask, jsonify, redirect, render_template, request, session
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 
@@ -28,12 +28,13 @@ from sensores.lightSensor import leer_luz
 from sensores.moisture import abrir_bus, leer_dos_humedades, media
 from basedatos.acumulador import Acumulador, guardar_media_diaria
 from basedatos.consultas import datos_del_dia, ErrorConexionBD, ErrorConsultaBD
-from basedatos import obtener_planta, usuario_google
+from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario
 from ciclo_solar import es_de_dia
 from asistente import responder, ErrorAsistente, HistorialNoValido
 from rangos import rangos_de
 from datetime import datetime
-from sensores.LED import aviso_sed
+from sensores.LED import mostrar_aviso
+from avisos import TEXTOS_AVISOS, buscar_avisos
  
 INTERVALO = 5 
  
@@ -56,7 +57,22 @@ ultima = {"temperatura": None, "hora": None, "luz": None}
 
 # --- Humedad del suelo (media de los 2 sensores en A2 y A4) ---
 ultima_humedad = {"humedad": None, "hora": None}
-ID_PLANTA = os.environ.get("ID_PLANTA")  # planta a la que se asignan las lecturas
+
+# --- Modo prueba (Eliminar al final)
+MODO_PRUEBAS = os.environ.get("MODO_PRUEBAS", "1") == "1"
+valores_de_prueba = {"temperatura": None, "humedad": None, "luz": None}
+
+def valor_sensor(nombre):
+    # Si en el modo pruebas se ha puesto un valor, se usa ese
+    if valores_de_prueba[nombre] is not None:
+        return valores_de_prueba[nombre]
+
+    # Si no, la última lectura real del sensor
+    if nombre == "humedad":
+        return ultima_humedad["humedad"]
+    else:
+        return ultima[nombre]
+
 
 # Cada 300 segunds (5 minutos) hará una lectura
 INTERVALO_APUNTE = 300
@@ -66,7 +82,11 @@ RUTA_FICHERO = os.path.join(CARPETA_WEB, "instance", "lecturas_hoy.jsonl")
 
 # Funcion a la que se llamará cuando se tenga que guardar en la base de datos las medias
 def guardar_dia(dia, medias):
-    guardar_media_diaria(int(ID_PLANTA), dia, medias)
+    planta = perfil_planta()
+    if planta is None:
+        print("[BD] No hay ninguna planta creada: no se guarda la media del día")
+        return
+    guardar_media_diaria(planta["id_planta"], dia, medias)
 
 acumulador = Acumulador(RUTA_FICHERO, guardar_dia)
 
@@ -82,30 +102,46 @@ def lector_en_segundo_plano():
         ultima["hora"] = time.time()
         time.sleep(INTERVALO)
 
-def avisar_sed():
+avisos_anteriores = []
+
+def ensenar_aviso_en_pantalla(aviso):
+    fila1 = TEXTOS_AVISOS[aviso][0]
+    fila2 = TEXTOS_AVISOS[aviso][1]
+
     with sonando:
-        aviso_sed()
+        mostrar_aviso(fila1, fila2)
+
+def comprobar_avisos():
+    global avisos_anteriores
+
+    # Los rangos de la planta
+    rangos = rangos_de(perfil_planta())
+    temperatura = valor_sensor("temperatura")
+    humedad = valor_sensor("humedad")
+    luz = valor_sensor("luz")
+
+    avisos_ahora = buscar_avisos(temperatura, humedad, luz, rangos, es_de_dia())
+
+    for aviso in avisos_ahora:
+        if aviso not in avisos_anteriores:
+            hilo = threading.Thread(target=ensenar_aviso_en_pantalla, args=(aviso,), daemon=True)
+            hilo.start()
+
+    avisos_anteriores = avisos_ahora
 
 def lector_humedad_en_segundo_plano():
     """Lee los dos sensores, calcula la media y la guarda en memoria.
 
     Va en su propio hilo para no depender del sensor de temperatura.
     """
-    sed_avisada = False
     while True:
         # Lectura de los dos sensores y media (ignora el que falle; None si fallan los dos)
         humedad = media(leer_dos_humedades(BUS_I2C))
         if humedad is not None:
             ultima_humedad["humedad"] = round(humedad, 1)
             ultima_humedad["hora"] = time.time()
+        comprobar_avisos()
 
-            # La tierra está seca por debajo de la humedad mínima del perfil de la planta
-            umbral_seco = rangos_de(perfil_planta())["humedad_min"]
-            if humedad < umbral_seco and not sed_avisada:
-                threading.Thread(target=avisar_sed, daemon=True).start()
-                sed_avisada = True
-            elif humedad >= umbral_seco:
-                sed_avisada = False
         time.sleep(INTERVALO)
 
 # El hilo que irá apuntando los datos cada 5 minutos
@@ -126,10 +162,59 @@ def cerrar_dia_en_segundo_plano():
             print(f"[BD] No se pudo guardar la media del día: {error}")
         time.sleep(60)
 
+# True si hay alguien con la sesión iniciada que todavía no tiene planta
+def usuario_sin_planta():
+    if "id_usuario" not in session:
+        return False
+
+    try:
+        plantas = plantas_de_usuario(session["id_usuario"])
+    except Exception as error:
+        print(f"[BD] No se pudo mirar si el usuario tiene planta: {error}")
+        return False 
+
+    if len(plantas) == 0:
+        return True
+    else:
+        return False
 
 @app.route("/")
 def inicio():
-    return render_template("index.html")
+    if usuario_sin_planta():
+        return redirect("/elegir-planta")
+    return render_template("index.html", modo_pruebas=MODO_PRUEBAS)
+
+@app.route("/elegir-planta", methods=["GET", "POST"])
+def elegir_planta():
+    if "id_usuario" not in session:
+        return redirect("/login")
+
+    if request.method == "POST":
+        id_usuario = session["id_usuario"]
+        id_perfil = int(request.form["id_perfil"])
+        nombre = request.form["nombre_planta"]
+        crear_planta(id_usuario, id_perfil, nombre)
+
+        olvidar_planta()
+        return redirect("/")
+
+    perfiles = perfiles_planta()
+    return render_template("elegir_planta.html", perfiles=perfiles)
+
+@app.route("/api/pruebas", methods=["POST"])
+def api_pruebas():
+    if not MODO_PRUEBAS:
+        return jsonify(mensaje="Test mode is off"), 404
+
+    datos = request.get_json()
+    sensor = datos["sensor"]
+    valor = datos["valor"]
+
+    if sensor not in valores_de_prueba:
+        return jsonify(mensaje="Unknown sensor"), 400
+
+    valores_de_prueba[sensor] = valor
+    return jsonify(valores_de_prueba)
 
 @app.route("/calendar")
 def calendar():
@@ -141,13 +226,11 @@ def chat():
 
 @app.route("/login")
 def login():
-    # El Client ID de Google es público (va en el HTML); se lee de una variable de entorno
     return render_template("login.html", google_client_id=GOOGLE_CLIENT_ID)
 
 
 @app.route("/api/auth/google", methods=["POST"])
 def auth_google():
-    """Recibe el ID token de Google del frontend, lo valida y abre la sesión del usuario."""
     if not GOOGLE_CLIENT_ID:
         return jsonify(mensaje="Google login is not configured on the server"), 503
 
@@ -155,7 +238,6 @@ def auth_google():
     if not token:
         return jsonify(mensaje="Missing Google token"), 400
 
-    # Comprueba la firma de Google, que el token es para nuestro Client ID y que no ha caducado
     try:
         datos = id_token.verify_oauth2_token(token, google_requests.Request(), GOOGLE_CLIENT_ID)
     except ValueError as error:
@@ -176,7 +258,6 @@ def auth_google():
     return jsonify(id_usuario=usuario["id_usuario"], nombre_usuario=usuario["nombre_usuario"],
                    email=usuario["email"])
 
-
 @app.route("/api/auth/me")
 def auth_me():
     """Usuario con la sesión abierta, o null si no hay sesión."""
@@ -196,21 +277,21 @@ def auth_logout():
 def api_temperatura():
     hora = ultima["hora"]
     antiguedad = None if hora is None else round(time.time() - hora)
-    return jsonify(temperatura=ultima["temperatura"], antiguedad_s=antiguedad)
+    return jsonify(temperatura=valor_sensor("temperatura"), antiguedad_s=antiguedad)
 
 
 @app.route("/api/luz")
 def api_luz():
     hora = ultima["hora"]
     antiguedad = None if hora is None else round(time.time() - hora)
-    return jsonify(luz=ultima["luz"], antiguedad_s=antiguedad, es_de_dia=es_de_dia())
+    return jsonify(luz=valor_sensor("luz"), antiguedad_s=antiguedad, es_de_dia=es_de_dia())
  
  
 @app.route("/api/humedad")
 def api_humedad():
     hora = ultima_humedad["hora"]
     antiguedad = None if hora is None else round(time.time() - hora)
-    return jsonify(humedad=ultima_humedad["humedad"], antiguedad_s=antiguedad)
+    return jsonify(humedad=valor_sensor("humedad"), antiguedad_s=antiguedad)
 
 
 @app.route("/api/canciones", methods=["GET"])
@@ -221,14 +302,14 @@ def listar_canciones():
 @app.route("/api/melodia", methods=["POST"])
 def tocar_melodia():
     if not sonando.acquire(blocking=False):
-        return jsonify(mensaje="Ya está sonando, espera un momento 🎶"), 409
+        return jsonify(mensaje="A song is already playing, wait a moment 🎶"), 409
     try:
         data = request.get_json(silent=True) or {}
         cancion = data.get("cancion") or CANCION_PREDETERMINADA
         volumen = float(data.get("volumen", VOLUMEN))
         volumen = max(0.0, min(1.0, volumen))
         tocar(cancion, volumen)
-        return jsonify(mensaje="¡Melodía terminada! 🌼")
+        return jsonify(mensaje="Song finished! 🌼")
     except Exception as error:
         return jsonify(mensaje=f"Error con el buzzer: {error}"), 500
     finally:
@@ -256,29 +337,37 @@ def api_dia(fecha):
         return jsonify(error="consulta", mensaje="La base de datos ha dado un error al consultar"), 500
 
 
-#El perfil de la planta no cambia: se lee de la BD una sola vez y se guarda en memoria.
-#Si se modifica el perfil (o ID_PLANTA) hay que reiniciar la app para que lo note.
-#Si la BD falla, se reintenta pasado este tiempo (el hilo de humedad lo pide cada INTERVALO s).
+#La Raspberry cuida de una sola maceta: la ÚLTIMA planta que se ha creado.
+#Se guarda en memoria para no preguntar a la BD cada 5 segundos,
+#y se vuelve a leer cuando se crea una planta nueva (ver olvidar_planta).
 REINTENTO_PERFIL = 60
 _perfil = {"planta": None, "leido": False, "ultimo_fallo": None}
 
 
-#Sin ID_PLANTA o sin BD devuelve None, y el chat, el aviso de sed y la página
-#usan los rangos por defecto (ver rangos.py)
+#Devuelve la planta de la Raspberry con su perfil, o None si no hay ninguna o falla la BD
 def perfil_planta():
-    if not ID_PLANTA or _perfil["leido"]:
+    if _perfil["leido"]:
         return _perfil["planta"]
+
     fallo = _perfil["ultimo_fallo"]
     if fallo is not None and time.time() - fallo < REINTENTO_PERFIL:
         return None
+
     try:
-        _perfil["planta"] = obtener_planta(int(ID_PLANTA))
+        _perfil["planta"] = ultima_planta()
         _perfil["leido"] = True
     except Exception as error:
-        print(f"[BD] No se pudo leer el perfil de la planta: {error}")
+        print(f"[BD] No se pudo leer la planta: {error}")
         _perfil["ultimo_fallo"] = time.time()
     return _perfil["planta"]
 
+
+#Hace que la próxima vez se vuelva a leer la planta de la BD (al crear una planta nueva)
+def olvidar_planta():
+    global avisos_anteriores
+    _perfil["leido"] = False
+    _perfil["ultimo_fallo"] = None
+    avisos_anteriores = []
 
 #Rangos ideales de la planta para las tarjetas de la página principal
 @app.route("/api/perfil")
@@ -293,9 +382,9 @@ def api_chat():
     data = request.get_json(silent=True) or {}
     hora = ultima["hora"]
     sensores = {
-        "temperatura": ultima["temperatura"],
-        "humedad": ultima_humedad["humedad"],
-        "luz": ultima["luz"],
+        "temperatura": valor_sensor("temperatura"),
+        "humedad": valor_sensor("humedad"),
+        "luz": valor_sensor("luz"),
         "es_de_dia": es_de_dia(),
         "antiguedad_s": None if hora is None else round(time.time() - hora),
     }
@@ -311,7 +400,6 @@ def api_chat():
 if __name__ == "__main__":
     threading.Thread(target=lector_en_segundo_plano, daemon=True).start()
     threading.Thread(target=lector_humedad_en_segundo_plano, daemon=True).start()
-    if ID_PLANTA:
-        threading.Thread(target=apuntar_lecturas_en_segundo_plano, daemon=True).start()
-        threading.Thread(target=cerrar_dia_en_segundo_plano, daemon=True).start()
+    threading.Thread(target=apuntar_lecturas_en_segundo_plano, daemon=True).start()
+    threading.Thread(target=cerrar_dia_en_segundo_plano, daemon=True).start()
     app.run(host="0.0.0.0", port=5000, threaded=True)

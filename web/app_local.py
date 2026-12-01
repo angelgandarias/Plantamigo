@@ -22,6 +22,7 @@ import sys
 import types
 
 CARPETA_WEB = os.path.dirname(os.path.abspath(__file__))
+os.environ["MODO_PRUEBAS"] = "0"
 sys.path.insert(0, os.path.dirname(CARPETA_WEB))  # raíz del repo, para "sensores"
 sys.path.insert(0, CARPETA_WEB)  # para "app" y "basedatos"
 sys.path.insert(0, os.path.join(os.path.dirname(CARPETA_WEB), "sensores"))  # buzzer.py hace "from repertorio import ..."
@@ -137,7 +138,4 @@ if __name__ == "__main__":
 
     threading.Thread(target=app.lector_en_segundo_plano, daemon=True).start()
     threading.Thread(target=app.lector_humedad_en_segundo_plano, daemon=True).start()
-    if app.ID_PLANTA:  # igual que en app.py
-        threading.Thread(target=app.apuntar_lecturas_en_segundo_plano, daemon=True).start()
-        threading.Thread(target=app.cerrar_dia_en_segundo_plano, daemon=True).start()
     app.app.run(host="127.0.0.1", port=5000, threaded=True, debug=False)

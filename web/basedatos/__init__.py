@@ -151,6 +151,12 @@ def obtener_planta(id_planta):
             SQL_PLANTA_CON_PERFIL + "WHERE p.id_planta = %s", (id_planta,)
         ).fetchone()
 
+# La última planta que ha sido creada
+def ultima_planta():
+    with conectar() as conexion:
+        return conexion.execute(
+            SQL_PLANTA_CON_PERFIL + "ORDER BY p.fecha_alta DESC, p.id_planta DESC LIMIT 1"
+        ).fetchone()
 
 def plantas_de_usuario(id_usuario):
     with conectar() as conexion:

@@ -259,5 +259,56 @@
     }
     iniciar();
   </script>
+  {% if modo_pruebas %}
+  <!-- Caja del modo pruebas (MODO_PRUEBAS=1): cambia a mano los valores de los sensores -->
+  <div style="position:fixed; left:10px; bottom:10px; background:yellow; border:2px dashed red; padding:8px; font:13px monospace">
+    <b>TEST MODE</b><br>
+
+    Temperature <input id="prueba-temperatura" type="number" style="width:60px">
+    <button onclick="cambiarSensor('temperatura', -5)">min</button>
+    <button onclick="cambiarSensor('temperatura', 45)">max</button>
+    <button onclick="ponerValorEscrito('temperatura')">set</button>
+    <button onclick="cambiarSensor('temperatura', null)">real</button>
+    <br>
+
+    Humidity &nbsp; &nbsp;<input id="prueba-humedad" type="number" style="width:60px">
+    <button onclick="cambiarSensor('humedad', 0)">min</button>
+    <button onclick="cambiarSensor('humedad', 100)">max</button>
+    <button onclick="ponerValorEscrito('humedad')">set</button>
+    <button onclick="cambiarSensor('humedad', null)">real</button>
+    <br>
+
+    Light &nbsp; &nbsp; &nbsp; <input id="prueba-luz" type="number" style="width:60px">
+    <button onclick="cambiarSensor('luz', 0)">min</button>
+    <button onclick="cambiarSensor('luz', 100)">max</button>
+    <button onclick="ponerValorEscrito('luz')">set</button>
+    <button onclick="cambiarSensor('luz', null)">real</button>
+  </div>
+
+  <script>
+    // Manda al servidor el valor de prueba de un sensor.
+    // Con valor null el sensor vuelve a dar su lectura real.
+    async function cambiarSensor(sensor, valor) {
+      await fetch("/api/pruebas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sensor: sensor, valor: valor }),
+      });
+
+      // Para ver el cambio en las tarjetas sin esperar 5 segundos
+      actualizarTemperatura();
+      actualizarLuz();
+      actualizarHumedad();
+    }
+
+    // Botón "set": usa el número escrito en la casilla
+    function ponerValorEscrito(sensor) {
+      const casilla = document.getElementById("prueba-" + sensor);
+      const numero = Number(casilla.value);
+      cambiarSensor(sensor, numero);
+    }
+  </script>
+  {% endif %}
+  
 </body>
 </html>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plantamigo · Choose your plant</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icono.png') }}">
+  <style>
+    {% include 'common.css' %}
+  </style>
+</head>
+<body>
+
+  <header>
+    <a href="/">
+      <img class="logo" src="{{ url_for('static', filename='logo.png') }}" alt="Plantamigo">
+    </a>
+    <nav class="menu">
+      <a href="/">Plant</a>
+      <a href="/chat">Chat</a>
+      <a href="/calendar">Calendar</a>
+      <a href="#" onclick="return false">Shop</a>
+    </nav>
+    <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+  </header>
+
+  <form class="elegir" method="post">
+    <h1>Choose your plant</h1>
+    <p>Name: <input name="nombre_planta" maxlength="100" required></p>
+    {% for p in perfiles %}
+    <p>
+      <label>
+        <input type="radio" name="id_perfil" value="{{ p.id_perfil }}" required>
+        <b>{{ p.nombre_perfil }}</b> {{ p.descripcion_perfil or "" }}
+      </label>
+    </p>
+    {% endfor %}
+    <button>Create plant</button>
+  </form>
+</body>
+</html>

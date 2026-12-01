@@ -95,3 +95,12 @@ h1, h2, h3, .valor { color: var(--verde); }
 .dia:hover { background: var(--verde-suave); border-color: transparent; }
 .dia.hoy { border-color: var(--verde); color: var(--verde); }
 .dia.seleccionado { background: var(--verde); color: #fff; border-color: var(--verde); }
+
+.elegir { 
+  max-width: 420px; 
+  margin: 4rem auto; 
+  padding: 2rem; 
+  background: var(--bloque);
+  border: 3px solid var(--verde); 
+  border-radius: 16px; 
+}
