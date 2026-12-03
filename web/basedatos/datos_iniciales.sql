@@ -5,6 +5,28 @@ INSERT INTO canciones (nombre_cancion, precio_puntos) VALUES
 ON CONFLICT (nombre_cancion) DO NOTHING;
 
 -- Catálogo de perfiles de planta (8 tipos). Se ejecuta después de schema.sql.
+-- Si ya existen, los actualiza por nombre.
+
+-- Los perfiles estaban nombrados en castellano: se renombran aquí para que el
+-- INSERT de abajo los actualice en vez de crear filas duplicadas. El NOT EXISTS
+-- evita chocar con el UNIQUE si la fila en inglés ya existe.
+UPDATE perfil_planta SET nombre_perfil = 'Hydrangea'
+ WHERE nombre_perfil = 'Hortensia' AND NOT EXISTS (SELECT 1 FROM perfil_planta WHERE nombre_perfil = 'Hydrangea');
+UPDATE perfil_planta SET nombre_perfil = 'Pothos'
+ WHERE nombre_perfil = 'Poto' AND NOT EXISTS (SELECT 1 FROM perfil_planta WHERE nombre_perfil = 'Pothos');
+UPDATE perfil_planta SET nombre_perfil = 'Geranium'
+ WHERE nombre_perfil = 'Geranio' AND NOT EXISTS (SELECT 1 FROM perfil_planta WHERE nombre_perfil = 'Geranium');
+UPDATE perfil_planta SET nombre_perfil = 'Boston fern'
+ WHERE nombre_perfil = 'Helecho de Boston' AND NOT EXISTS (SELECT 1 FROM perfil_planta WHERE nombre_perfil = 'Boston fern');
+UPDATE perfil_planta SET nombre_perfil = 'Swiss cheese plant'
+ WHERE nombre_perfil = 'Costilla de Adán' AND NOT EXISTS (SELECT 1 FROM perfil_planta WHERE nombre_perfil = 'Swiss cheese plant');
+UPDATE perfil_planta SET nombre_perfil = 'Snake plant'
+ WHERE nombre_perfil = 'Lengua de suegra' AND NOT EXISTS (SELECT 1 FROM perfil_planta WHERE nombre_perfil = 'Snake plant');
+UPDATE perfil_planta SET nombre_perfil = 'Camellia'
+ WHERE nombre_perfil = 'Camelia' AND NOT EXISTS (SELECT 1 FROM perfil_planta WHERE nombre_perfil = 'Camellia');
+UPDATE perfil_planta SET nombre_perfil = 'Spider plant'
+ WHERE nombre_perfil = 'Cinta' AND NOT EXISTS (SELECT 1 FROM perfil_planta WHERE nombre_perfil = 'Spider plant');
+
 INSERT INTO perfil_planta (nombre_perfil, descripcion_perfil,
                            temperatura_min, temperatura_max,
                            humedad_min, humedad_max,

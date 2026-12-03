@@ -28,7 +28,7 @@ from sensores.lightSensor import leer_luz
 from sensores.moisture import abrir_bus, leer_dos_humedades, media
 from basedatos.acumulador import Acumulador, guardar_media_diaria
 from basedatos.consultas import datos_del_dia, ErrorConexionBD, ErrorConsultaBD
-from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario
+from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil
 from ciclo_solar import es_de_dia
 from asistente import responder, ErrorAsistente, HistorialNoValido
 from rangos import rangos_de
@@ -200,6 +200,66 @@ def elegir_planta():
 
     perfiles = perfiles_planta()
     return render_template("elegir_planta.html", perfiles=perfiles)
+
+
+#Lee un campo numérico del formulario. Acepta la coma decimal
+def numero_del_formulario(formulario, campo):
+    return float(formulario[campo].strip().replace(",", "."))
+
+
+#Vuelve a enseñar el formulario de planta, con el catálogo y el error
+def formulario_planta(error):
+    return render_template("elegir_planta.html", perfiles=perfiles_planta(), error=error)
+
+
+#Planta cuyo tipo no está en el catálogo
+@app.route("/elegir-planta/personalizada", methods=["POST"])
+def planta_personalizada():
+    if "id_usuario" not in session:
+        return redirect("/login")
+
+    try:
+        nombre_perfil = request.form["nombre_perfil"].strip()
+        nombre_planta = request.form["nombre_planta"].strip()
+        temperatura_min = numero_del_formulario(request.form, "temperatura_min")
+        temperatura_max = numero_del_formulario(request.form, "temperatura_max")
+        humedad_min = numero_del_formulario(request.form, "humedad_min")
+        humedad_max = numero_del_formulario(request.form, "humedad_max")
+        luz_min = numero_del_formulario(request.form, "luz_min")
+        luz_max = numero_del_formulario(request.form, "luz_max")
+    except (KeyError, ValueError):
+        return formulario_planta("Fill in all the ranges with numbers.")
+
+    #Los dos nombres son obligatorios y tienen que caber en la columna
+    if not nombre_perfil or not nombre_planta:
+        return formulario_planta("Both the plant and its type need a name.")
+    if len(nombre_perfil) > 100 or len(nombre_planta) > 100:
+        return formulario_planta("Names can be 100 characters long at most.")
+
+    #En los tres rangos el mínimo va primero, y humedad y luz son porcentajes
+    if temperatura_min > temperatura_max:
+        return formulario_planta("The lowest temperature can't be higher than the highest.")
+    if humedad_min > humedad_max:
+        return formulario_planta("The lowest humidity can't be higher than the highest.")
+    if humedad_min < 0 or humedad_max > 100:
+        return formulario_planta("Humidity has to be between 0 and 100.")
+    if luz_min > luz_max:
+        return formulario_planta("The lowest light can't be higher than the highest.")
+    if luz_min < 0 or luz_max > 100:
+        return formulario_planta("Light has to be between 0 and 100.")
+
+    #El tipo de planta lo ven todos los usuarios, así que no puede repetirse
+    if perfil_por_nombre(nombre_perfil) is not None:
+        return formulario_planta("That plant type already exists. Choose it from the list.")
+
+    id_perfil = crear_perfil(
+        nombre_perfil, request.form.get("descripcion_perfil", "").strip() or None,
+        temperatura_min, temperatura_max, humedad_min, humedad_max, luz_min, luz_max,
+    )
+    crear_planta(session["id_usuario"], id_perfil, nombre_planta)
+
+    olvidar_planta()
+    return redirect("/")
 
 @app.route("/api/pruebas", methods=["POST"])
 def api_pruebas():

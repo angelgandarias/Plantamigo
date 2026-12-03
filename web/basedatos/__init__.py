@@ -121,6 +121,30 @@ def perfiles_planta():
         return conexion.execute("SELECT * FROM perfil_planta ORDER BY nombre_perfil").fetchall()
 
 
+def perfil_por_nombre(nombre_perfil):
+    """Perfil con ese nombre (sin distinguir mayúsculas), o None si no existe."""
+    with conectar() as conexion:
+        return conexion.execute(
+            "SELECT * FROM perfil_planta WHERE lower(nombre_perfil) = lower(%s)",
+            (nombre_perfil,),
+        ).fetchone()
+
+
+def crear_perfil(nombre_perfil, descripcion_perfil, temperatura_min, temperatura_max,
+                 humedad_min, humedad_max, luz_min, luz_max):
+    """Crea un tipo de planta con los rangos que ha escrito el usuario."""
+    with conectar() as conexion:
+        fila = conexion.execute(
+            """INSERT INTO perfil_planta (nombre_perfil, descripcion_perfil,
+                   temperatura_min, temperatura_max, humedad_min, humedad_max,
+                   luz_min, luz_max)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id_perfil""",
+            (nombre_perfil, descripcion_perfil, temperatura_min, temperatura_max,
+             humedad_min, humedad_max, luz_min, luz_max),
+        ).fetchone()
+    return fila["id_perfil"]
+
+
 def crear_planta(id_usuario, id_perfil, nombre_planta, descripcion_planta=None):
     with conectar() as conexion:
         fila = conexion.execute(
