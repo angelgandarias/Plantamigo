@@ -1,0 +1,52 @@
+.tienda { 
+    max-width: 900px; 
+    margin: 2rem auto; 
+    padding: 0 1rem; 
+}
+
+.monedas { 
+    font-size: 1.3rem; 
+    font-weight: 600; 
+    color: var(--verde);
+}
+
+.canciones { 
+    display: flex; 
+    flex-wrap: wrap; 
+    gap: 1.5rem; 
+    margin-top: 1.5rem; 
+}
+
+.cancion { 
+    width: 150px; 
+    text-align: center; 
+}
+
+.cuadrado {
+    width: 150px; height: 150px;
+    display: grid; place-items: center;
+    font-size: 3rem;
+    background: var(--bloque);
+    border: 3px solid var(--verde);
+    border-radius: 16px;
+    cursor: pointer;
+}
+
+.cuadrado:hover { 
+    background: var(--verde-suave); 
+}
+
+.cuadrado.comprada { 
+    background: var(--verde); 
+    cursor: default; 
+}
+
+.nombre { 
+    margin-top: .5rem; 
+    font-weight: 600; 
+}
+
+.estado { 
+    min-height: 1.5rem; 
+    font-weight: 600; 
+}

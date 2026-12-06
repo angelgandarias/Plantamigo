@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plantamigo · Shop</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icono.png') }}">
+  <style>
+    {% include 'common.css' %}
+    {% include 'tienda.css' %}
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">
+      <img class="logo" src="{{ url_for('static', filename='logo.png') }}" alt="Plantamigo">
+    </a>
+
+    <nav class="menu">
+      <a href="/">Plant</a>
+      <a href="/chat">Chat</a>
+      <a href="/calendar">Calendar</a>
+      <a href="/tienda" class="activo">Shop</a>
+    </nav>
+
+    <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+  </header>
+
+  <main class="tienda">
+    <h1>Shop</h1>
+    <p class="monedas">🪙 {{ monedas }} coins</p>
+    <p>Tap a song to buy it.</p>
+    <p class="estado" id="estado"></p>
+
+    <section class="canciones">
+      {% for cancion in canciones %}
+      <div class="cancion">
+        {% if cancion.comprada %}
+        <button class="cuadrado comprada" title="You already have this song">✅</button>
+        {% else %}
+        <button class="cuadrado" title="Buy this song" onclick="comprar('{{ cancion.clave }}')">🎵</button>
+        {% endif %}
+
+        <div class="nombre">{{ cancion.nombre }}</div>
+      </div>
+      {% endfor %}
+    </section>
+  </main>
+
+  <script>
+    async function comprar(cancion) {
+      const estado = document.getElementById("estado");
+      try {
+        const r = await fetch("/api/tienda/comprar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cancion: cancion }),
+        });
+
+        const datos = await r.json();
+        
+        estado.textContent = datos.mensaje;
+        if (r.ok) {
+          setTimeout(function () { location.reload(); }, 1000);
+        }
+      } catch (err) {
+        estado.textContent = "Can't connect to the plant";
+      }
+    }
+
+  </script>
+</body>
+</html>

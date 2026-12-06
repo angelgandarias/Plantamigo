@@ -35,7 +35,8 @@ from rangos import rangos_de
 from datetime import datetime
 from sensores.LED import mostrar_aviso
 from avisos import TEXTOS_AVISOS, buscar_avisos
- 
+import monedas
+
 INTERVALO = 5 
  
 app = Flask(__name__)
@@ -284,6 +285,35 @@ def calendar():
 def chat():
     return render_template("chat.html")
 
+@app.route("/tienda")
+def tienda():
+    canciones = []
+    for clave in REPERTORIO:
+        cancion = {
+            "clave": clave,
+            "nombre": clave.replace("_", " ").capitalize(),
+            "comprada": monedas.tiene_cancion(clave),
+        }
+        canciones.append(cancion)
+    return render_template("tienda.html", canciones=canciones, monedas=monedas.ver_monedas())
+
+@app.route("/api/tienda/comprar", methods=["POST"])
+def api_comprar():
+    datos = request.get_json(silent=True) or {}
+    cancion = datos.get("cancion")
+    if cancion not in REPERTORIO:
+        return jsonify(mensaje="That song does not exist"), 404
+
+    if monedas.gastar_monedas(100):
+        monedas.anadir_cancion(cancion)
+        return jsonify(mensaje="Song bought! 🎉")
+    else:
+        return jsonify(mensaje="Not enough coins!")
+
+@app.route("/api/monedas")
+def api_monedas():
+    return jsonify(monedas=monedas.ver_monedas())
+
 @app.route("/login")
 def login():
     return render_template("login.html", google_client_id=GOOGLE_CLIENT_ID)
@@ -356,7 +386,11 @@ def api_humedad():
 
 @app.route("/api/canciones", methods=["GET"])
 def listar_canciones():
-    return jsonify({"canciones": list(REPERTORIO.keys())})
+    mis_canciones = []
+    for clave in REPERTORIO:
+        if monedas.tiene_cancion(clave):
+            mis_canciones.append(clave)
+    return jsonify({"canciones": mis_canciones})
 
 
 @app.route("/api/melodia", methods=["POST"])
@@ -366,6 +400,8 @@ def tocar_melodia():
     try:
         data = request.get_json(silent=True) or {}
         cancion = data.get("cancion") or CANCION_PREDETERMINADA
+        if not monedas.tiene_cancion(cancion):
+            return jsonify(mensaje="You don't have this song yet. Buy it in the shop! 🛒"), 403
         volumen = float(data.get("volumen", VOLUMEN))
         volumen = max(0.0, min(1.0, volumen))
         tocar(cancion, volumen)
