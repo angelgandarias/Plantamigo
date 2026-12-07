@@ -34,7 +34,7 @@ from asistente import responder, ErrorAsistente, HistorialNoValido
 from rangos import rangos_de
 from datetime import datetime
 from sensores.LED import mostrar_aviso
-from avisos import TEXTOS_AVISOS, buscar_avisos
+from avisos import TEXTOS_AVISOS, buscar_avisos, reiniciar_excesos
 import monedas
 
 INTERVALO = 5 
@@ -464,6 +464,7 @@ def olvidar_planta():
     _perfil["leido"] = False
     _perfil["ultimo_fallo"] = None
     avisos_anteriores = []
+    reiniciar_excesos()  #las cuentas de la planta anterior no valen para la nueva
 
 #Rangos ideales de la planta para las tarjetas de la página principal
 @app.route("/api/perfil")
