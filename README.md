@@ -61,6 +61,29 @@ python web/app_local.py
   Los mensajes sí se envían al proveedor del LLM.
 - No subáis la clave al repositorio.
 
+## Clima local (OpenWeatherMap)
+
+`web/clima.py` consulta el tiempo actual en la ubicación de `ciclo_solar.py` (Bilbao)
+con la API gratuita *Current weather* de OpenWeatherMap. La app lo pide en segundo plano
+cada `CLIMA_INTERVALO_HORAS` horas y guarda la última lectura en memoria.
+
+| Variable | Obligatoria | Qué es |
+|---|---|---|
+| `OPENWEATHER_API_KEY` | Sí | Clave de la API. Se crea gratis en https://home.openweathermap.org/api_keys (tarda un rato en activarse). |
+| `CLIMA_INTERVALO_HORAS` | No | Cada cuántas horas se consulta (por defecto `1`; admite decimales, p. ej. `0.5`). |
+
+`GET /api/clima` devuelve la última lectura y su antigüedad en segundos:
+
+```json
+{"clima": {"estado": "Rain", "descripcion": "lluvia moderada", "codigo": 501,
+           "temperatura": 14.2, "humedad": 88, "lluvia_mm": 3.16, "lugar": "Bilbao"},
+ "antiguedad_s": 120}
+```
+
+- `estado` va siempre en inglés (`Clear`, `Clouds`, `Rain`, `Drizzle`, `Thunderstorm`, `Snow`...),
+  así que sirve para detectar lluvia o tormenta sin depender del idioma; `descripcion` va en español.
+- Sin clave, la web funciona igual y `clima` es `null`. Si una consulta falla, se reintenta a los 10 minutos.
+
 ## Probar en local (sin Raspberry Pi)
 
 `python web/app_local.py` arranca la web con los sensores y el buzzer simulados

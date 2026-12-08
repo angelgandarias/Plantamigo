@@ -29,7 +29,8 @@ from sensores.moisture import abrir_bus, leer_dos_humedades, media
 from basedatos.acumulador import Acumulador, guardar_media_diaria
 from basedatos.consultas import datos_del_dia, ErrorConexionBD, ErrorConsultaBD
 from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil
-from ciclo_solar import es_de_dia
+from ciclo_solar import es_de_dia, UBICACION_PREDETERMINADA
+from clima import leer_clima, ErrorClima
 from asistente import responder, ErrorAsistente, HistorialNoValido
 from rangos import rangos_de
 from datetime import datetime
@@ -162,6 +163,32 @@ def cerrar_dia_en_segundo_plano():
         except Exception as error: 
             print(f"[BD] No se pudo guardar la media del día: {error}")
         time.sleep(60)
+
+
+# --- Clima local (OpenWeatherMap), en la misma ubicación que el ciclo solar ---
+ultimo_clima = {"clima": None, "hora": None}
+INTERVALO_CLIMA = float(os.environ.get("CLIMA_INTERVALO_HORAS", "1")) * 3600
+REINTENTO_CLIMA = 600  # si falla, se vuelve a intentar a los 10 minutos
+
+def clima_en_segundo_plano():
+    while True:
+        try:
+            ultimo_clima["clima"] = leer_clima(
+                UBICACION_PREDETERMINADA.latitude, UBICACION_PREDETERMINADA.longitude
+            )
+            ultimo_clima["hora"] = time.time()
+            espera = INTERVALO_CLIMA
+        except ErrorClima as error:
+            print(f"[Clima] {error}")
+            espera = min(REINTENTO_CLIMA, INTERVALO_CLIMA)
+        time.sleep(espera)
+
+# Sin clave no se arranca el hilo: la web funciona igual, solo que sin clima
+def arrancar_clima():
+    if not os.environ.get("OPENWEATHER_API_KEY"):
+        print("AVISO: falta OPENWEATHER_API_KEY en el .env; no se leerá el clima")
+        return
+    threading.Thread(target=clima_en_segundo_plano, daemon=True).start()
 
 # True si hay alguien con la sesión iniciada que todavía no tiene planta
 def usuario_sin_planta():
@@ -384,6 +411,14 @@ def api_humedad():
     return jsonify(humedad=valor_sensor("humedad"), antiguedad_s=antiguedad)
 
 
+#Último clima leído (null hasta la primera lectura o si no hay clave)
+@app.route("/api/clima")
+def api_clima():
+    hora = ultimo_clima["hora"]
+    antiguedad = None if hora is None else round(time.time() - hora)
+    return jsonify(clima=ultimo_clima["clima"], antiguedad_s=antiguedad)
+
+
 @app.route("/api/canciones", methods=["GET"])
 def listar_canciones():
     mis_canciones = []
@@ -499,4 +534,5 @@ if __name__ == "__main__":
     threading.Thread(target=lector_humedad_en_segundo_plano, daemon=True).start()
     threading.Thread(target=apuntar_lecturas_en_segundo_plano, daemon=True).start()
     threading.Thread(target=cerrar_dia_en_segundo_plano, daemon=True).start()
+    arrancar_clima()
     app.run(host="0.0.0.0", port=5000, threaded=True)
