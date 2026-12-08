@@ -32,21 +32,21 @@
     <div class="tarjeta">
       <h2>Temperature</h2>
       <div class="icono" id="temp-icono">⏳</div>
-      <div class="valor" id="temp-valor">--°</div>
+      <div class="valor" id="temp-valor">--</div>
       <div class="mensaje" id="temp-mensaje">Reading the sensor...</div>
       <div class="detalle" id="temp-detalle"></div>
     </div>
     <div class="tarjeta" id="luz-tarjeta">
       <h2>Light</h2>
       <div class="icono" id="luz-icono">⏳</div>
-      <div class="valor" id="luz-valor">--%</div>
+      <div class="valor" id="luz-valor">--</div>
       <div class="mensaje" id="luz-mensaje">Reading the sensor...</div>
       <div class="detalle" id="luz-detalle"></div>
     </div>
     <div class="tarjeta">
       <h2>Humidity</h2>
       <div class="icono" id="hum-icono">⏳</div>
-      <div class="valor" id="hum-valor">--%</div>
+      <div class="valor" id="hum-valor">--</div>
       <div class="mensaje" id="hum-mensaje">Reading the sensor...</div>
       <div class="detalle" id="hum-detalle"></div>
     </div>
@@ -69,6 +69,7 @@
     <button onclick="cerrarAviso()">✕</button>
   </div>
 
+  <script src="{{ url_for('static', filename='etiquetas.js') }}"></script>
   <script>
     // Rangos ideales del perfil de la planta (/api/perfil). Hasta que llegan, o si falla
     // la petición, se usan los mismos valores por defecto que en rangos.py.
@@ -88,6 +89,23 @@
       }
     }
 
+    // Escribe en la tarjeta la etiqueta ("Good", "Dry", "Danger"...) en vez del número
+    function ponerEtiqueta(id, texto, clase) {
+      const elemento = document.getElementById(id);
+      elemento.textContent = texto;
+      elemento.className = `valor ${clase}`;
+
+      // La tarjeta entera toma el color del estado (verde, naranja, rojo o gris)
+      const tarjeta = elemento.closest(".tarjeta");
+      tarjeta.classList.remove("estado-bien", "estado-aviso", "estado-peligro", "estado-sin-datos");
+      tarjeta.classList.add(clase.replace("etiqueta-", "estado-"));
+    }
+
+    function mostrarEtiqueta(id, sensor, valor) {
+      const e = etiqueta(sensor, valor, rangos);
+      ponerEtiqueta(id, e.texto, e.clase);
+    }
+
     function estadoTemperatura(t) {
       if (t > rangos.temperatura_max) return { icono: "🔥", mensaje: "It's too hot for the plant. Move it to a cooler spot and check the soil." };
       if (t >= rangos.temperatura_min) return { icono: "🪴", mensaje: "The temperature is just right, the plant is happy!" };
@@ -105,13 +123,19 @@
         const r = await fetch("/api/temperatura");
         const datos = await r.json();
 
+        if (datos.temperatura === null) {
+          mostrarEtiqueta("temp-valor", "temperatura", null);
+          document.getElementById("temp-mensaje").textContent = "No reading from the sensor";
+          return;
+        }
         const e = estadoTemperatura(datos.temperatura);
         document.getElementById("temp-icono").textContent = e.icono;
-        document.getElementById("temp-valor").textContent = datos.temperatura + "°";
+        mostrarEtiqueta("temp-valor", "temperatura", datos.temperatura);
         document.getElementById("temp-mensaje").textContent = e.mensaje;
         document.getElementById("temp-detalle").textContent =
           datos.antiguedad_s > 30 ? `Última lectura hace ${datos.antiguedad_s} s` : "";
       } catch (err) {
+        mostrarEtiqueta("temp-valor", "temperatura", null);
         document.getElementById("temp-mensaje").textContent = "Can't connect to the plant";
       }
     }
@@ -126,19 +150,25 @@
         tarjeta.classList.toggle("desactivada", !datos.es_de_dia);
         if (!datos.es_de_dia) {
           document.getElementById("luz-icono").textContent = "🌙";
-          document.getElementById("luz-valor").textContent = "--%";
+          ponerEtiqueta("luz-valor", "Night", "etiqueta-sin-datos");
           document.getElementById("luz-mensaje").textContent = "It's nighttime, the plant is resting.";
           document.getElementById("luz-detalle").textContent = "";
           return;
         }
 
+        if (datos.luz === null) {
+          mostrarEtiqueta("luz-valor", "luz", null);
+          document.getElementById("luz-mensaje").textContent = "No reading from the sensor";
+          return;
+        }
         const e = estadoLuz(datos.luz);
         document.getElementById("luz-icono").textContent = e.icono;
-        document.getElementById("luz-valor").textContent = datos.luz + "%";
+        mostrarEtiqueta("luz-valor", "luz", datos.luz);
         document.getElementById("luz-mensaje").textContent = e.mensaje;
         document.getElementById("luz-detalle").textContent =
           datos.antiguedad_s > 30 ? `Última lectura hace ${datos.antiguedad_s} s` : "";
       } catch (err) {
+        mostrarEtiqueta("luz-valor", "luz", null);
         document.getElementById("luz-mensaje").textContent = "Can't connect to the plant";
         
       }
@@ -182,16 +212,18 @@
         const datos = await r.json();
 
         if (datos.humedad === null) {
+          mostrarEtiqueta("hum-valor", "humedad", null);
           document.getElementById("hum-mensaje").textContent = "Sin lectura de los sensores";
           return;
         }
         const e = estadoHumedad(datos.humedad);
         document.getElementById("hum-icono").textContent = e.icono;
-        document.getElementById("hum-valor").textContent = datos.humedad + "%";
+        mostrarEtiqueta("hum-valor", "humedad", datos.humedad);
         document.getElementById("hum-mensaje").textContent = e.mensaje;
         document.getElementById("hum-detalle").textContent =
           datos.antiguedad_s > 30 ? `Última lectura hace ${datos.antiguedad_s} s` : "";
       } catch (err) {
+        mostrarEtiqueta("hum-valor", "humedad", null);
         document.getElementById("hum-mensaje").textContent = "Can't connect to the plant";
       }
     }

@@ -52,6 +52,7 @@
     </section>
   </main>
 
+  <script src="{{ url_for('static', filename='etiquetas.js') }}"></script>
   <script>
     // "const" para los valores fijos
     const MESES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -149,19 +150,24 @@
       return p.innerHTML;
     }
 
-    function num(valor, unidad) {
-      return valor === null ? "—" : `${valor}${unidad}`;
+    // Recuadro de un sensor: icono grande, color y etiqueta de la media del día
+    function indicador(icono, nombre, sensor, valor, rangos) {
+      const e = etiqueta(sensor, valor, rangos);
+      return `<div class="indicador ${e.clase.replace("etiqueta-", "estado-")}">
+        <span class="grande">${icono}</span>
+        <span>${nombre}</span>
+        <b class="${e.clase}">${e.texto}</b>
+      </div>`;
     }
 
     function pintarPlanta(p) {
       return `<div class="planta-dato">
         <h3>${esc(p.nombre)} <small>${esc(p.tipo)}</small></h3>
-        <ul>
-          <li>Temperature: <b>${num(p.temperatura_media, "°")}</b> (${num(p.temperatura_min, "°")} – ${num(p.temperatura_max, "°")})</li>
-          <li>Humidity: <b>${num(p.humedad_media, " %")}</b></li>
-          <li>Light: <b>${num(p.luz_media, " %")}</b></li>
-          <li>Air: <b>${num(p.calidad_aire_media, " ppm")}</b></li>
-        </ul>
+        <div class="indicadores">
+          ${indicador("🌡️", "Temperature", "temperatura", p.temperatura_media, p.rangos)}
+          ${indicador("💧", "Humidity", "humedad", p.humedad_media, p.rangos)}
+          ${indicador("☀️", "Light", "luz", p.luz_media, p.rangos)}
+        </div>
         <small>${p.lecturas} readings</small>
       </div>`;
     }

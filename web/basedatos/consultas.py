@@ -19,13 +19,16 @@ SQL_DIA = """
            round(max(d.temperatura), 1)            AS temperatura_max,
            round(avg(d.humedad), 1)                AS humedad_media,
            round(avg(d.luz)::numeric, 1)           AS luz_media,
-           round(avg(d.calidad_aire)::numeric, 1)  AS calidad_aire_media
+           round(avg(d.calidad_aire)::numeric, 1)  AS calidad_aire_media,
+           pf.temperatura_min, pf.temperatura_max,
+           pf.humedad_min, pf.humedad_max,
+           pf.luz_min, pf.luz_max
     FROM datos_planta d
     JOIN plantas p USING (id_planta)
     JOIN perfil_planta pf USING (id_perfil)
     WHERE d.fecha >= %(dia)s::timestamp AT TIME ZONE '{zona}'
       AND d.fecha <  (%(dia)s::date + 1)::timestamp AT TIME ZONE '{zona}'
-    GROUP BY p.id_planta, p.nombre_planta, pf.nombre_perfil
+    GROUP BY p.id_planta, pf.id_perfil
     ORDER BY p.nombre_planta
 """.format(zona=ZONA_HORARIA)
 
@@ -64,6 +67,12 @@ def datos_del_dia(dia):
             "humedad_media": numero(f[6]),
             "luz_media": numero(f[7]),
             "calidad_aire_media": numero(f[8]),
+            # Rangos ideales del perfil, para poner las etiquetas en el calendario
+            "rangos": {
+                "temperatura_min": numero(f[9]), "temperatura_max": numero(f[10]),
+                "humedad_min": numero(f[11]), "humedad_max": numero(f[12]),
+                "luz_min": numero(f[13]), "luz_max": numero(f[14]),
+            },
         }
 
         for f in filas

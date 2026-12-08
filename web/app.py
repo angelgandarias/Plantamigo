@@ -151,8 +151,10 @@ def apuntar_lecturas_en_segundo_plano():
 
     while True:
         time.sleep(INTERVALO_APUNTE)
+        # La luz solo se apunta de día: de noche es casi 0 y hundiría la media del calendario
         acumulador.anadir(
-            temperatura=ultima["temperatura"], humedad=ultima_humedad["humedad"], luz=ultima["luz"]
+            temperatura=ultima["temperatura"], humedad=ultima_humedad["humedad"],
+            luz=ultima["luz"] if es_de_dia() else None,
         )
 
 # El hilo que mira si el dia ha llegado a su fin
@@ -459,7 +461,11 @@ def api_dia(fecha):
 
     #Llama a datos_del_dia de consultas.py que consulta Postgres y devuelve el resultado como JSON al navegador
     try:
-        return jsonify(datos_del_dia(dia))
+        datos = datos_del_dia(dia)
+        # Completa los rangos que el perfil deje en NULL, igual que en la página principal
+        for planta in datos["plantas"]:
+            planta["rangos"] = rangos_de(planta["rangos"])
+        return jsonify(datos)
     except ErrorConexionBD as error:
         print(f"[BD] No se pudo conectar: {error}")
         return jsonify(error="conexion", mensaje="No se ha podido conectar con la base de datos"), 503

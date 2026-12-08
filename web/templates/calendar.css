@@ -123,3 +123,18 @@ main {
     line-height: 1.5; 
     max-width: 32ch; 
 }
+
+/* Un recuadro por sensor, con icono grande y el color de su estado */
+.planta-dato { width: 100%; }
+.indicadores {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: .5rem;
+}
+.indicador {
+  display: flex; flex-direction: column; align-items: center; gap: .3rem;
+  border-radius: 12px;
+  padding: .6rem .2rem;
+  font-size: .95rem;
+}
+.indicador .grande { font-size: 3.2rem; line-height: 1.1; }
