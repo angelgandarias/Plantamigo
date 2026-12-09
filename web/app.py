@@ -31,6 +31,7 @@ from basedatos.consultas import datos_del_dia, ErrorConexionBD, ErrorConsultaBD
 from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil
 from ciclo_solar import es_de_dia, UBICACION_PREDETERMINADA
 from clima import leer_clima, ErrorClima, hay_lluvia_o_tormenta
+from lugares import buscar_lugares, ErrorLugares
 from asistente import responder, ErrorAsistente, HistorialNoValido
 from rangos import rangos_de
 from datetime import datetime
@@ -309,6 +310,29 @@ def api_pruebas():
 @app.route("/calendar")
 def calendar():
     return render_template("calendar.html")
+
+@app.route("/map")
+def mapa():
+    return render_template("map.html", lat=UBICACION_PREDETERMINADA.latitude,
+                           lon=UBICACION_PREDETERMINADA.longitude)
+
+
+#Lugares de naturaleza cerca de un punto (la clave de OpenTripMap se queda en el servidor)
+@app.route("/api/lugares")
+def api_lugares():
+    try:
+        lat = float(request.args["lat"])
+        lon = float(request.args["lon"])
+        radio = int(request.args.get("radio", 5000))
+    except (KeyError, ValueError):
+        return jsonify(error="Parámetros lat, lon o radio no válidos"), 400
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return jsonify(error="Coordenadas fuera de rango"), 400
+    try:
+        return jsonify(lugares=buscar_lugares(lat, lon, radio, request.args.get("filtro", "naturaleza")))
+    except ErrorLugares as error:
+        return jsonify(error=str(error)), 502
+
 
 @app.route("/chat")
 def chat():
