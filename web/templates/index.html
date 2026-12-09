@@ -69,6 +69,11 @@
     <button onclick="cerrarAviso()">✕</button>
   </div>
 
+  <div id="aviso-lluvia" class="aviso-lluvia" hidden>
+    <span>⚠️ Rain or storm: bring your plant inside!</span>
+    <button onclick="cerrarAvisoLluvia()">✕</button>
+  </div>
+
   <script src="{{ url_for('static', filename='etiquetas.js') }}"></script>
   <script>
     // Rangos ideales del perfil de la planta (/api/perfil). Hasta que llegan, o si falla
@@ -188,6 +193,28 @@
       document.getElementById("aviso").hidden = true;
     }
 
+    // Aviso  de lluvia o tormenta 
+    let avisoLluviaCerrado = false;
+
+    async function comprobarClima() {
+      try {
+        const r = await fetch("/api/clima");
+        const datos = await r.json();
+        if (!datos.alerta) {
+          avisoLluviaCerrado = false;
+          document.getElementById("aviso-lluvia").hidden = true;
+        } else if (!avisoLluviaCerrado) {
+          document.getElementById("aviso-lluvia").hidden = false;
+        }
+      } catch (err) {
+      }
+    }
+
+    function cerrarAvisoLluvia() {
+      document.getElementById("aviso-lluvia").hidden = true;
+      avisoLluviaCerrado = true;
+    }
+
     function estadoHumedad(h) {
       if (h-prevHumVal > 15) tocarMelodia()
       prevHumVal = h
@@ -285,9 +312,11 @@
       actualizarTemperatura();
       actualizarLuz();
       actualizarHumedad();
+      comprobarClima();
       setInterval(actualizarHumedad, 5000);
       setInterval(actualizarTemperatura, 5000);
       setInterval(actualizarLuz, 5000);
+      setInterval(comprobarClima, 60000);
     }
     iniciar();
   </script>

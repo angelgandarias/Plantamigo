@@ -12,6 +12,14 @@ URL = "https://api.openweathermap.org/data/2.5/weather"
 TIEMPO_MAXIMO = 10  #segundos esperando a OpenWeatherMap
 IDIOMA = "es"  #idioma
 
+# Estados de la api
+ESTADOS_DE_LLUVIA = ("Rain", "Drizzle", "Thunderstorm")
+
+def hay_lluvia_o_tormenta(clima):
+    if clima is not None:      
+        if clima.get("estado") in ESTADOS_DE_LLUVIA:
+            return True
+    return False
 
 class ErrorClima(Exception):
     """No se ha podido leer el clima."""

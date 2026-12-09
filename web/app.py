@@ -30,7 +30,7 @@ from basedatos.acumulador import Acumulador, guardar_media_diaria
 from basedatos.consultas import datos_del_dia, ErrorConexionBD, ErrorConsultaBD
 from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil
 from ciclo_solar import es_de_dia, UBICACION_PREDETERMINADA
-from clima import leer_clima, ErrorClima
+from clima import leer_clima, ErrorClima, hay_lluvia_o_tormenta
 from asistente import responder, ErrorAsistente, HistorialNoValido
 from rangos import rangos_de
 from datetime import datetime
@@ -418,7 +418,9 @@ def api_humedad():
 def api_clima():
     hora = ultimo_clima["hora"]
     antiguedad = None if hora is None else round(time.time() - hora)
-    return jsonify(clima=ultimo_clima["clima"], antiguedad_s=antiguedad)
+    clima = ultimo_clima["clima"]
+    return jsonify(clima=clima, antiguedad_s=antiguedad,
+                   alerta=hay_lluvia_o_tormenta(clima))
 
 
 @app.route("/api/canciones", methods=["GET"])
