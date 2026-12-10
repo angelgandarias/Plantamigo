@@ -175,7 +175,7 @@ def test_responder_envia_prompt_y_devuelve_texto(llm):
 
 
 def test_responder_envia_el_tiempo_de_fuera(llm):
-    asistente.responder([{"rol": "usuario", "texto": "¿Llueve?"}], PLANTA, SENSORES, CLIMA)
+    asistente.responder([{"rol": "usuario", "texto": "¿Llueve?"}], PLANTA, SENSORES, clima=CLIMA)
     assert "Cielo: lluvia moderada" in llm.peticiones[0]["json"]["messages"][0]["content"]
 
 
