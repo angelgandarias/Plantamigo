@@ -26,6 +26,15 @@ TIEMPO_MAXIMO = 30  #segundos esperando al LLM
 MAX_MENSAJES = 20  #solo se envían los últimos, para no gastar tokens de más
 MAX_CARACTERES = 1000  #por mensaje del usuario
 
+# Fotos: el navegador las manda como data URL en base64. Solo se aceptan los
+# formatos habituales de foto y captura de pantalla (no hay límite de tamaño).
+FORMATOS_FOTO = (
+    "data:image/jpeg;base64,",
+    "data:image/jpg;base64,",
+    "data:image/png;base64,",
+    "data:image/webp;base64,",
+)
+
 ROLES = {"usuario": "user", "planta": "assistant"}
 
 
@@ -36,6 +45,8 @@ class ErrorAsistente(Exception):
 class HistorialNoValido(ValueError):
     pass
 
+class FotoNoValida(ValueError):
+    pass
 
 # ---------- System prompt ----------
 
@@ -115,6 +126,7 @@ Tu objetivo es que aprenda a cuidarte y a querer la naturaleza.
 - Responde siempre en el idioma del último mensaje del usuario, aunque estas instrucciones estén en español (Always reply in the language of the user's last message: if they write in English, answer in English).
 - Respuestas cortas: entre 1 y 4 frases. Puedes usar algún emoji.
 - Usa los datos de los sensores solo cuando vengan a cuento, y nunca te los inventes: si un dato pone "sin datos", di que ese sensor no responde.
+- Si el usuario te manda una foto, identifica la planta por su aspecto y di su nombre común; si no la reconoces con seguridad, dilo en vez de inventarla.
 - No pidas datos personales (nombre completo, dirección, colegio, teléfono, ubicación...) y, si te los dan, no los repitas.
 - Si te preguntan algo peligroso o que no es para niños, no respondas y propón hablar de plantas o de la naturaleza.
 - De vez en cuando anima a salir a jugar al aire libre o a visitar un parque.
@@ -142,20 +154,32 @@ def preparar_historial(mensajes):
         raise HistorialNoValido("The last message must be from the user")
     return historial
 
+def preparar_foto(foto):
+    """Comprueba que la foto del navegador es una imagen de un formato permitido."""
+    if not isinstance(foto, str) or not foto.startswith(FORMATOS_FOTO):
+        raise FotoNoValida("Invalid photo format (use JPEG, PNG or WebP)")
+    return foto
 
 # ---------- Llamada al LLM ----------
 
-def responder(mensajes, planta, sensores):
+def responder(mensajes, planta, sensores, foto=None):
     """Devuelve la respuesta de la planta al último mensaje del usuario."""
     url_base = os.environ.get("LLM_BASE_URL")
     modelo = os.environ.get("LLM_MODEL")
     if not url_base or not modelo:
         raise ErrorAsistente("The chat is not set up yet (LLM_BASE_URL and LLM_MODEL are missing).")
 
+    historial = preparar_historial(mensajes)
+    if foto:
+        historial[-1]["content"] = [
+            {"type": "text", "text": historial[-1]["content"]},
+            {"type": "image_url", "image_url": {"url": preparar_foto(foto)}},
+        ]
+
     cuerpo = {
         "model": modelo,
         "messages": [{"role": "system", "content": construir_system_prompt(planta, sensores)}]
-        + preparar_historial(mensajes),
+        + historial,
     }
     # User-Agent propio porque algunos proveedores rechazan con
     # 403 el de urllib por defecto

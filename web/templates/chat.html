@@ -39,8 +39,15 @@
       <button type="button">Tell me a fun fact about plants!</button>
     </div>
 
+    <div id="vista-foto" hidden>
+      <img id="miniatura" alt="Selected photo">
+      <button type="button" onclick="quitarFoto()">✕</button>
+    </div>
+
     <form class="escribir" id="formulario">
-      <textarea id="texto" rows="1" maxlength="1000" placeholder="Write to your plant..." required></textarea>
+      <input type="file" id="foto" accept="image/jpeg,image/jpg,image/png,image/webp" hidden>
+      <button type="button" id="boton-foto" onclick="document.getElementById('foto').click()">Photo</button>
+      <textarea id="texto" rows="1" maxlength="1000" placeholder="Write to your plant..."></textarea>
       <button type="submit" id="enviar">Send</button>
     </form>
   </main>
@@ -56,6 +63,34 @@
     const campoTexto = document.getElementById("texto");
     const botonEnviar = document.getElementById("enviar");
     const sugerencias = document.getElementById("sugerencias");
+    const inputFoto = document.getElementById("foto");
+    const vistaFoto = document.getElementById("vista-foto");
+    const miniatura = document.getElementById("miniatura");
+    let fotoSeleccionada = null;
+
+    inputFoto.addEventListener("change", () => {
+      const archivo = inputFoto.files[0];
+      if (!archivo) return;
+      if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(archivo.type)) {
+        alert("Please choose a JPEG, PNG or WebP image");
+        inputFoto.value = "";
+        return;
+      }
+      const lector = new FileReader();
+      lector.onload = () => {
+        fotoSeleccionada = lector.result;
+        miniatura.src = fotoSeleccionada;
+        vistaFoto.hidden = false;
+      };
+      lector.readAsDataURL(archivo);
+    });
+
+    function quitarFoto() {
+      fotoSeleccionada = null;
+      inputFoto.value = "";
+      miniatura.src = "";
+      vistaFoto.hidden = true;
+    }
 
     function pintarMensaje(rol, texto, clase = "") {
       const burbuja = document.createElement("div");
@@ -68,10 +103,19 @@
 
     async function enviar(texto) {
       texto = texto.trim();
-      if (!texto || botonEnviar.disabled) return;
+      if (!texto && !fotoSeleccionada) return;
+      if (botonEnviar.disabled) return;
 
-      historial.push({ rol: "usuario", texto });
-      pintarMensaje("yo", texto);  // "yo" y no "usuario": .usuario ya es el botón de perfil
+      // Si solo hay foto, se manda un texto por defecto para que el modelo responda
+      const mensaje = texto || "What plant is this?";
+      historial.push({ rol: "usuario", texto: mensaje });
+      const burbuja = pintarMensaje("yo", mensaje);  // "yo" y no "usuario": .usuario ya es el botón de perfil
+      if (fotoSeleccionada) {
+        const imagen = document.createElement("img");
+        imagen.src = fotoSeleccionada;
+        imagen.className = "foto-enviada";
+        burbuja.appendChild(imagen);
+      }
       campoTexto.value = "";
       sugerencias.hidden = true;
       botonEnviar.disabled = true;
@@ -81,13 +125,14 @@
         const r = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mensajes: historial }),
+          body: JSON.stringify({ mensajes: historial, foto: fotoSeleccionada }),
         });
         const datos = await r.json();
         escribiendo.remove();
         if (r.ok) {
           historial.push({ rol: "planta", texto: datos.respuesta });
           pintarMensaje("planta", datos.respuesta);
+          quitarFoto();
         } else {
           historial.pop();  // el mensaje sin respuesta no se queda en el historial
           pintarMensaje("planta", `😵 ${datos.mensaje}`, "error");

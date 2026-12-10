@@ -32,7 +32,7 @@ from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_plan
 from ciclo_solar import es_de_dia, UBICACION_PREDETERMINADA
 from clima import leer_clima, ErrorClima, hay_lluvia_o_tormenta
 from lugares import buscar_lugares, ErrorLugares
-from asistente import responder, ErrorAsistente, HistorialNoValido
+from asistente import responder, ErrorAsistente, HistorialNoValido, FotoNoValida
 from rangos import rangos_de
 from datetime import datetime
 from sensores.LED import mostrar_aviso
@@ -582,7 +582,9 @@ def api_chat():
         "antiguedad_s": None if hora is None else round(time.time() - hora),
     }
     try:
-        respuesta = responder(data.get("mensajes"), perfil_planta(), sensores)
+        respuesta = responder(data.get("mensajes"), perfil_planta(), sensores, data.get("foto"))
+    except FotoNoValida as error:
+        return jsonify(error="foto", mensaje=str(error)), 400
     except HistorialNoValido as error:
         return jsonify(error="mensajes", mensaje=str(error)), 400
     except ErrorAsistente as error:
