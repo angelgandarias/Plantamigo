@@ -42,12 +42,34 @@
       <a href="/">Plant</a>
       <a href="/chat">Chat</a>
       <a href="/calendar">Calendar</a>
-      <a href="#" onclick="return false">Shop</a>
       <a href="/map">Map</a>
+      {% if "id_usuario" in session %}
+        <a href="/tienda">Shop</a>
+      {% endif %}
     </nav>
 
     <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
   </header>
+
+  {% if planta %}
+    <section class="login planta" id="caja-planta">
+      <h2>🪴 {{ planta.nombre_planta }}</h2>
+      <p>Type: <b>{{ planta.tipo_planta }}</b></p>
+      {% if planta.descripcion_planta %}
+      <p>{{ planta.descripcion_planta }}</p>
+      {% endif %}
+
+      <p>🌡️ Temperature:
+        {% if planta.temperatura_min is not none %}{{ planta.temperatura_min }} – {{ planta.temperatura_max }} °C{% else %}unknown{% endif %}
+      </p>
+      <p>💧 Soil humidity:
+        {% if planta.humedad_min is not none %}{{ planta.humedad_min }} – {{ planta.humedad_max }} %{% else %}unknown{% endif %}
+      </p>
+      <p>☀️ Light:
+        {% if planta.luz_min is not none %}{{ planta.luz_min }} – {{ planta.luz_max }} %{% else %}unknown{% endif %}
+      </p>
+    </section>
+  {% endif %}
 
   <section class="login">
     <h1>Log in</h1>
@@ -56,6 +78,8 @@
     <div id="sesion" hidden>
       <p>Logged in as <b id="sesion-nombre"></b></p>
       <button class="usuario-salir" onclick="cerrarSesion()">Log out</button>
+      <br>
+      <button class="borrar-cuenta" onclick="borrarCuenta()">Delete account</button>
     </div>
 
     <div id="entrar">
@@ -123,10 +147,39 @@
       }
     }
 
+    // Para cuando se borre la planta, para quitar la caja con la planta
+    function ocultarPlanta() {
+      const caja = document.getElementById("caja-planta");
+      if (caja) {
+        caja.hidden = true;
+      }
+    }
+
     async function cerrarSesion() {
       await fetch("/api/auth/logout", { method: "POST" });
       mostrarSesion(null);
       document.getElementById("estado-login").textContent = "You have logged out.";
+    }
+
+    // Borra la cuenta
+    async function borrarCuenta() {
+      const seguro = confirm("Delete your account? Your plants and songs will be deleted too. This can't be undone.");
+      if (!seguro) {
+        return;
+      }
+
+      const estado = document.getElementById("estado-login");
+      try {
+        const r = await fetch("/api/auth/borrar", { method: "POST" });
+        const datos = await r.json();
+        estado.textContent = datos.mensaje;
+        if (r.ok) {
+          mostrarSesion(null);
+          ocultarPlanta();
+        }
+      } catch (err) {
+        estado.textContent = "Could not connect with the server.";
+      }
     }
 
     comprobarSesion();

@@ -118,3 +118,28 @@ h1, h2, h3, .valor { color: var(--verde); }
 .estado-sin-datos, .tarjeta.estado-sin-datos { border: 6px solid #8a948c; background: #eceeec; }
 .tarjeta[class*="estado-"] h2 { color: var(--tinta); }
 .tarjeta .icono { font-size: 8rem; margin-bottom: .8rem; }
+
+.planta { 
+  margin-top: 2rem; 
+  margin-bottom: 1.5rem; 
+}
+
+.planta + .login { 
+  margin-top: 0; 
+}
+
+.planta p { 
+  margin: .4rem 0; 
+}
+
+.borrar-cuenta {
+  margin-top: 1rem;
+  padding: .6rem 1.4rem; font-size: 1rem; cursor: pointer;
+  border: 2px solid #c0392b; border-radius: 999px;
+  background: var(--claro); color: #c0392b;
+}
+
+.borrar-cuenta:hover { 
+  background: #c0392b; 
+  color: white; 
+}

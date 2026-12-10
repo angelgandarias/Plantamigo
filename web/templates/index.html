@@ -20,8 +20,10 @@
           <a href="/" class="activo">Plant</a>
           <a href="/chat">Chat</a>
           <a href="/calendar">Calendar</a>
-          <a href="/tienda">Shop</a>
           <a href="/map">Map</a>
+          {% if "id_usuario" in session %}
+            <a href="/tienda">Shop</a>
+          {% endif %}
       </nav>
 
       <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
@@ -65,10 +67,11 @@
     <div id="estado-melodia"></div>
   </div>
 
-  <div id="aviso" class="aviso" hidden>
-    <span id="aviso-texto"></span>
-    <button onclick="cerrarAviso()">✕</button>
-  </div>
+  <!-- AVISO NARANJA -->
+  <!-- <div id="aviso" class="aviso" hidden> -->
+  <!--  <span id="aviso-texto"></span> -->
+  <!--  <button onclick="cerrarAviso()">✕</button> -->
+  <!--</div> -->
 
   <div id="aviso-lluvia" class="aviso-lluvia" hidden>
     <span>⚠️ Rain or storm: bring your plant inside!</span>
@@ -179,17 +182,18 @@
         
       }
     }
-    let avisoSecoMostrado = false
+    // AVISO NARANJA
+    //let avisoSecoMostrado = false
     let prevHumVal = 100
-    let temporizadorAviso
+    //let temporizadorAviso
 
     // Aviso dentro de la página (no bloquea como alert); se cierra solo o con la ✕
-    function mostrarAviso(texto, ms) {
-      document.getElementById("aviso-texto").textContent = texto;
-      document.getElementById("aviso").hidden = false;
-      clearTimeout(temporizadorAviso);
-      temporizadorAviso = setTimeout(cerrarAviso, ms);
-    }
+    //function mostrarAviso(texto, ms) {
+    //  document.getElementById("aviso-texto").textContent = texto;
+    //  document.getElementById("aviso").hidden = false;
+    //  clearTimeout(temporizadorAviso);
+    //  temporizadorAviso = setTimeout(cerrarAviso, ms);
+    //}
     function cerrarAviso() {
       document.getElementById("aviso").hidden = true;
     }
@@ -220,17 +224,17 @@
       if (h-prevHumVal > 15) tocarMelodia()
       prevHumVal = h
       if (h > rangos.humedad_max) {
-        avisoSecoMostrado = false
+        //avisoSecoMostrado = false
         return { icono: "💦", mensaje: "The soil is very damp; there’s no need to water it." };
       }
       if (h >= rangos.humedad_min) {
-        avisoSecoMostrado = false
+        //avisoSecoMostrado = false
         return { icono: "🪴", mensaje: "The humidity is just right; the plant is happy!" };
       }
-      if(!avisoSecoMostrado){
-      mostrarAviso("The soil is dry; the plant needs to be watered!", 2000000)
-      avisoSecoMostrado = true
-      }
+      //if(!avisoSecoMostrado){
+      //mostrarAviso("The soil is dry; the plant needs to be watered!", 2000000)
+      //avisoSecoMostrado = true
+      //}
       return { icono: "🏜️", mensaje: "The soil is dry; the plant needs to be watered!" };
     }
 

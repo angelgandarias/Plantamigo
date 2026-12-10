@@ -28,7 +28,7 @@ from sensores.lightSensor import leer_luz
 from sensores.moisture import abrir_bus, leer_dos_humedades, media
 from basedatos.acumulador import Acumulador, guardar_media_diaria
 from basedatos.consultas import datos_del_dia, ErrorConexionBD, ErrorConsultaBD
-from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil
+from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil, borrar_usuario
 from ciclo_solar import es_de_dia, UBICACION_PREDETERMINADA
 from clima import leer_clima, ErrorClima, hay_lluvia_o_tormenta
 from lugares import buscar_lugares, ErrorLugares
@@ -340,15 +340,16 @@ def chat():
 
 @app.route("/tienda")
 def tienda():
+    mis_canciones = monedas.canciones_de(session.get("id_usuario"))
     canciones = []
     for clave in REPERTORIO:
         cancion = {
             "clave": clave,
             "nombre": clave.replace("_", " ").capitalize(),
-            "comprada": monedas.tiene_cancion(clave),
+            "comprada": clave in mis_canciones,
         }
         canciones.append(cancion)
-    return render_template("tienda.html", canciones=canciones, monedas=monedas.ver_monedas())
+    return render_template("tienda.html", canciones=canciones, monedas=monedas.ver_monedas(session.get("id_usuario")))
 
 @app.route("/api/tienda/comprar", methods=["POST"])
 def api_comprar():
@@ -357,19 +358,32 @@ def api_comprar():
     if cancion not in REPERTORIO:
         return jsonify(mensaje="That song does not exist"), 404
 
-    if monedas.gastar_monedas(100):
-        monedas.anadir_cancion(cancion)
+    if "id_usuario" not in session:
+        return jsonify(mensaje="Log in to buy songs"), 401
+
+    if monedas.gastar_monedas(session["id_usuario"], 100):
+        monedas.anadir_cancion(session["id_usuario"], cancion)
         return jsonify(mensaje="Song bought! 🎉")
     else:
         return jsonify(mensaje="Not enough coins!")
 
 @app.route("/api/monedas")
 def api_monedas():
-    return jsonify(monedas=monedas.ver_monedas())
+    return jsonify(monedas=monedas.ver_monedas(session.get("id_usuario")))
 
 @app.route("/login")
 def login():
-    return render_template("login.html", google_client_id=GOOGLE_CLIENT_ID)
+    # Mandarle también la planta del usuario en el caso de que la tenga
+    planta = None
+    if "id_usuario" in session:
+        try:
+            plantas = plantas_de_usuario(session["id_usuario"])
+            if len(plantas) > 0:
+                planta = plantas[-1]
+        except Exception as error:
+            print(f"[BD] No se pudo leer la planta del usuario: {error}")
+
+    return render_template("login.html", google_client_id=GOOGLE_CLIENT_ID, planta=planta)
 
 
 @app.route("/api/auth/google", methods=["POST"])
@@ -415,6 +429,20 @@ def auth_logout():
     session.clear()
     return jsonify(mensaje="Logged out")
 
+@app.route("/api/auth/borrar", methods=["POST"])
+def auth_borrar():
+    if "id_usuario" not in session:
+        return jsonify(mensaje="You are not logged in"), 401
+
+    try:
+        borrar_usuario(session["id_usuario"])
+    except Exception as error:
+        print(f"[BD] No se pudo borrar la cuenta: {error}")
+        return jsonify(mensaje="Could not delete the account"), 503
+
+    session.clear()
+    olvidar_planta()
+    return jsonify(mensaje="Your account has been deleted")
  
 @app.route("/api/temperatura")
 def api_temperatura():
@@ -449,9 +477,10 @@ def api_clima():
 
 @app.route("/api/canciones", methods=["GET"])
 def listar_canciones():
+    compradas = monedas.canciones_de(session.get("id_usuario"))
     mis_canciones = []
     for clave in REPERTORIO:
-        if monedas.tiene_cancion(clave):
+        if clave in compradas:
             mis_canciones.append(clave)
     return jsonify({"canciones": mis_canciones})
 
@@ -463,7 +492,7 @@ def tocar_melodia():
     try:
         data = request.get_json(silent=True) or {}
         cancion = data.get("cancion") or CANCION_PREDETERMINADA
-        if not monedas.tiene_cancion(cancion):
+        if not monedas.tiene_cancion(session.get("id_usuario"), cancion):
             return jsonify(mensaje="You don't have this song yet. Buy it in the shop! 🛒"), 403
         volumen = float(data.get("volumen", VOLUMEN))
         volumen = max(0.0, min(1.0, volumen))

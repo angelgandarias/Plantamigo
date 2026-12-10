@@ -16,10 +16,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 CARPETA = Path(__file__).resolve().parent
 
-
 class PuntosInsuficientes(Exception):
     pass
-
 
 def conectar():
     """Abre una conexión nueva. Usar con `with` para que haga commit/rollback solo."""
@@ -74,6 +72,7 @@ def _nombre_usuario_libre(conexion, base):
         nombre = f"{base}{n}"
     return nombre
 
+PUNTOS_INICIALES = 150
 
 def usuario_google(google_sub, email):
     """Devuelve el usuario (sin el hash) que entra con Google; lo crea si es la primera vez.
@@ -104,13 +103,36 @@ def usuario_google(google_sub, email):
 
 
 def sumar_puntos(id_usuario, puntos):
-    """Suma (o resta, si es negativo) puntos y devuelve el nuevo total."""
     with conectar() as conexion:
         fila = conexion.execute(
             "UPDATE usuarios SET puntos = puntos + %s WHERE id_usuario = %s RETURNING puntos",
             (puntos, id_usuario),
         ).fetchone()
     return None if fila is None else fila["puntos"]
+
+def puntos_de_usuario(id_usuario):
+    with conectar() as conexion:
+        fila = conexion.execute(
+            "SELECT puntos FROM usuarios WHERE id_usuario = %s", (id_usuario,)
+        ).fetchone()
+    if fila is None:
+        return 0
+    return fila["puntos"]
+
+def gastar_puntos(id_usuario, puntos):
+    """Quita puntos si tiene suficientes. Devuelve True si se han podido gastar."""
+    with conectar() as conexion:
+        filas_cambiadas = conexion.execute(
+            """UPDATE usuarios SET puntos = puntos - %s
+               WHERE id_usuario = %s AND puntos >= %s""",
+            (puntos, id_usuario, puntos),
+        ).rowcount
+    return filas_cambiadas == 1
+
+def borrar_usuario(id_usuario):
+
+    with conectar() as conexion:
+        conexion.execute("DELETE FROM usuarios WHERE id_usuario = %s", (id_usuario,))
 
 
 #---------- Plantas ----------
@@ -260,6 +282,21 @@ def canciones_de_usuario(id_usuario):
             (id_usuario,),
         ).fetchall()
 
+def anadir_cancion_a_usuario(id_usuario, nombre_cancion):
+    with conectar() as conexion:
+        conexion.execute(
+            """INSERT INTO canciones (nombre_cancion) VALUES (%s)
+               ON CONFLICT (nombre_cancion) DO NOTHING""",
+            (nombre_cancion,),
+        )
+        cancion = conexion.execute(
+            "SELECT id_cancion FROM canciones WHERE nombre_cancion = %s", (nombre_cancion,)
+        ).fetchone()
+        conexion.execute(
+            """INSERT INTO usuarios_canciones (id_usuario, id_cancion) VALUES (%s, %s)
+               ON CONFLICT DO NOTHING""",
+            (id_usuario, cancion["id_cancion"]),
+        )
 
 def comprar_cancion(id_usuario, id_cancion):
     """Desbloquea una canción descontando sus puntos, todo en una misma transacción."""

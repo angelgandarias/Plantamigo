@@ -21,8 +21,10 @@
       <a href="/">Plant</a>
       <a href="/chat" class="activo">Chat</a>
       <a href="/calendar">Calendar</a>
-      <a href="/tienda">Shop</a>
       <a href="/map">Map</a>
+      {% if "id_usuario" in session %}
+        <a href="/tienda">Shop</a>
+      {% endif %}
     </nav>
 
     <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
