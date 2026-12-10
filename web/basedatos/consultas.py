@@ -32,9 +32,56 @@ SQL_DIA = """
     ORDER BY p.nombre_planta
 """.format(zona=ZONA_HORARIA)
 
-# Para cambiar de 
+#Resumen del clima exterior de un día (tabla clima). El estado más repetido da el icono
+SQL_CLIMA_DIA = """
+    SELECT count(*)                                         AS lecturas,
+           mode() WITHIN GROUP (ORDER BY estado)            AS estado,
+           array_agg(DISTINCT estado ORDER BY estado)       AS estados,
+           round(avg(temperatura), 1)                       AS temperatura_media,
+           round(min(temperatura), 1)                       AS temperatura_min,
+           round(max(temperatura), 1)                       AS temperatura_max,
+           round(avg(humedad), 1)                           AS humedad_media,
+           round(max(lluvia_mm)::numeric, 1)                AS lluvia_max_mm
+    FROM clima
+    WHERE fecha >= %(dia)s::timestamp AT TIME ZONE '{zona}'
+      AND fecha <  (%(dia)s::date + 1)::timestamp AT TIME ZONE '{zona}'
+""".format(zona=ZONA_HORARIA)
+
+# Para cambiar de
 def numero(valor):
     return None if valor is None else float(valor)
+
+
+def clima_del_dia(dia):
+    """Resumen del clima exterior de ese día, o None si no se guardó ninguna lectura."""
+    try:
+        conexion = psycopg.connect(os.environ.get("DATABASE_URL", ""), connect_timeout=3)
+    except psycopg.Error as error:
+        raise ErrorConexionBD(error) from error
+
+    try:
+        with conexion.cursor() as cursor:
+            cursor.execute(SQL_CLIMA_DIA, {"dia": dia})
+            f = cursor.fetchone()
+    except psycopg.OperationalError as error:
+        raise ErrorConexionBD(error) from error
+    except psycopg.Error as error:
+        raise ErrorConsultaBD(error) from error
+    finally:
+        conexion.close()
+
+    if f[0] == 0:
+        return None
+    return {
+        "lecturas": f[0],
+        "estado": f[1],
+        "estados": f[2],
+        "temperatura_media": numero(f[3]),
+        "temperatura_min": numero(f[4]),
+        "temperatura_max": numero(f[5]),
+        "humedad_media": numero(f[6]),
+        "lluvia_max_mm": numero(f[7]),
+    }
 
 def datos_del_dia(dia):
     # Trata de conectarse a la base de datos

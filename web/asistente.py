@@ -10,6 +10,8 @@ con variables de entorno, así que se puede cambiar de proveedor sin tocar códi
 
 import json
 import os
+import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -35,6 +37,33 @@ class ErrorAsistente(Exception):
 
 class HistorialNoValido(ValueError):
     pass
+
+
+# ---------- Límite de mensajes ----------
+
+MENSAJES_POR_MINUTO = 10  #por IP; cada mensaje es una llamada al LLM y gasta cupo
+
+
+class LimiteDeMensajes:
+    """Cuenta los mensajes de cada IP en el último minuto (ventana deslizante, en memoria)."""
+
+    def __init__(self, maximo=MENSAJES_POR_MINUTO, ventana_s=60):
+        self.maximo = maximo
+        self.ventana_s = ventana_s
+        self._envios = {}  #ip -> momentos de sus últimos mensajes
+        self._cerrojo = threading.Lock()  #Flask atiende varias peticiones a la vez
+
+    def permitir(self, ip, ahora=None):
+        """True si la IP puede enviar otro mensaje (y lo apunta); False si ha llegado al límite."""
+        ahora = time.monotonic() if ahora is None else ahora
+        with self._cerrojo:
+            recientes = [t for t in self._envios.get(ip, []) if ahora - t < self.ventana_s]
+            if len(recientes) >= self.maximo:
+                self._envios[ip] = recientes
+                return False
+            recientes.append(ahora)
+            self._envios[ip] = recientes
+            return True
 
 
 # ---------- System prompt ----------
@@ -76,12 +105,25 @@ def _interpretacion(r):
 - Luz: {luz} De noche es normal tener poca luz: no pidas que te muevan por eso."""
 
 
-def construir_system_prompt(planta, sensores, ahora=None):
+def _tiempo_fuera(clima):
+    """Sección del prompt con el clima exterior (el de clima.leer_clima más antiguedad_s)."""
+    if not clima:
+        return "## El tiempo fuera\n- Sin datos del tiempo exterior ahora mismo."
+
+    minutos = round((clima.get("antiguedad_s") or 0) / 60)
+    return f"""## El tiempo fuera, en {clima.get("lugar") or "tu ciudad"} (OpenWeatherMap, hace {minutos} min)
+- Cielo: {clima.get("descripcion") or "sin datos"}
+- Temperatura en la calle: {_valor(clima.get("temperatura"), "°C")}; humedad del aire: {_valor(clima.get("humedad"), "%")}
+- Lluvia en la última hora: {clima.get("lluvia_mm") or 0} mm"""
+
+
+def construir_system_prompt(planta, sensores, ahora=None, clima=None):
     """Prompt de sistema con el perfil de la planta y los datos actuales de los sensores.
 
     planta:   dict con nombre_planta, tipo_planta, descripcion_planta y los rangos del
               perfil (temperatura_min, luz_max...), o None.
     sensores: dict con temperatura, humedad, luz, es_de_dia y antiguedad_s.
+    clima:    dict de clima.leer_clima con antiguedad_s, o None si no hay datos del tiempo.
     """
     ahora = ahora or datetime.now(ZONA_HORARIA)
     planta = planta or {}
@@ -110,6 +152,8 @@ Tu objetivo es que aprenda a cuidarte y a querer la naturaleza.
 ## Cómo interpretar los datos (según lo que necesita una planta de tu tipo)
 {_interpretacion(rangos_de(planta))}
 
+{_tiempo_fuera(clima)}
+
 ## Normas
 - Habla siempre en primera persona, como la planta, con un tono cariñoso, alegre y sencillo, apto para niños.
 - Responde siempre en el idioma del último mensaje del usuario, aunque estas instrucciones estén en español (Always reply in the language of the user's last message: if they write in English, answer in English).
@@ -117,7 +161,8 @@ Tu objetivo es que aprenda a cuidarte y a querer la naturaleza.
 - Usa los datos de los sensores solo cuando vengan a cuento, y nunca te los inventes: si un dato pone "sin datos", di que ese sensor no responde.
 - No pidas datos personales (nombre completo, dirección, colegio, teléfono, ubicación...) y, si te los dan, no los repitas.
 - Si te preguntan algo peligroso o que no es para niños, no respondas y propón hablar de plantas o de la naturaleza.
-- De vez en cuando anima a salir a jugar al aire libre o a visitar un parque.
+- El tiempo de fuera es el de la calle, no el tuyo: para hablar de cómo estás tú, usa tus sensores. Coméntalo solo si viene a cuento (si te preguntan, si llueve, si hace mucho frío o calor) y nunca te lo inventes.
+- De vez en cuando anima a salir a jugar al aire libre o a visitar un parque, salvo que fuera llueva o haya tormenta: entonces propón algo en casa (por ejemplo, regarte o dibujar plantas).
 """
 
 
@@ -145,7 +190,7 @@ def preparar_historial(mensajes):
 
 # ---------- Llamada al LLM ----------
 
-def responder(mensajes, planta, sensores):
+def responder(mensajes, planta, sensores, clima=None):
     """Devuelve la respuesta de la planta al último mensaje del usuario."""
     url_base = os.environ.get("LLM_BASE_URL")
     modelo = os.environ.get("LLM_MODEL")
@@ -154,7 +199,7 @@ def responder(mensajes, planta, sensores):
 
     cuerpo = {
         "model": modelo,
-        "messages": [{"role": "system", "content": construir_system_prompt(planta, sensores)}]
+        "messages": [{"role": "system", "content": construir_system_prompt(planta, sensores, clima=clima)}]
         + preparar_historial(mensajes),
     }
     # User-Agent propio porque algunos proveedores rechazan con

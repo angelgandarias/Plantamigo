@@ -82,4 +82,16 @@ CREATE TABLE IF NOT EXISTS datos_planta (
     PRIMARY KEY (id_planta, fecha)
 );
 
+
+--Clima exterior de OpenWeatherMap: una fila por consulta (cada CLIMA_INTERVALO_HORAS).
+--No va ligado a ninguna planta: es el tiempo de la ubicación de la Raspberry.
+CREATE TABLE IF NOT EXISTS clima (
+    fecha        TIMESTAMPTZ  PRIMARY KEY DEFAULT now(),
+    estado       VARCHAR(30)  NOT NULL,                                 -- grupo en inglés: Clear, Clouds, Rain...
+    descripcion  VARCHAR(100),                                          -- texto en español, p. ej. "lluvia ligera"
+    temperatura  NUMERIC(4,1),                                          -- °C en la calle
+    humedad      NUMERIC(4,1) CHECK (humedad BETWEEN 0 AND 100),        -- % humedad del aire
+    lluvia_mm    REAL         CHECK (lluvia_mm >= 0)                    -- mm de lluvia en la última hora
+);
+
 COMMIT;

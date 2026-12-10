@@ -21,7 +21,7 @@ def bd(monkeypatch):
     basedatos.crear_esquema()
     with basedatos.conectar() as conexion:
         conexion.execute(
-            "TRUNCATE usuarios, plantas, datos_planta, usuarios_canciones RESTART IDENTITY CASCADE"
+            "TRUNCATE usuarios, plantas, datos_planta, usuarios_canciones, clima RESTART IDENTITY CASCADE"
         )
     return basedatos
 
@@ -112,6 +112,33 @@ def test_media_y_limpieza(bd):
     assert resumen["temperatura"] is None  #ese sensor no tiene datos
     assert resumen["borradas"] == 3
     assert len(bd.ultimas_lecturas(id_planta)) == 7
+
+
+def test_clima_del_dia(bd):
+    from datetime import date
+    from web.basedatos.consultas import clima_del_dia
+
+    hoy = date.today()
+    assert clima_del_dia(hoy) is None  #sin lecturas
+
+    bd.guardar_clima({"estado": "Rain", "descripcion": "lluvia ligera", "temperatura": 9.0,
+                      "humedad": 90, "lluvia_mm": 1.2})
+    #Dos lecturas más de hoy (antes, a distinta hora) y una de hace dos días, que no cuenta
+    with bd.conectar() as conexion:
+        conexion.execute(
+            """INSERT INTO clima (fecha, estado, temperatura, humedad, lluvia_mm) VALUES
+               (now() - interval '1 second', 'Clouds', 11.0, 80, 0),
+               (now() - interval '2 seconds', 'Clouds', 13.0, 70, 0),
+               (now() - interval '2 days', 'Clear', 30.0, 10, 0)"""
+        )
+
+    resumen = clima_del_dia(hoy)
+    assert resumen["lecturas"] == 3
+    assert resumen["estado"] == "Clouds"  #el más repetido
+    assert resumen["estados"] == ["Clouds", "Rain"]
+    assert (resumen["temperatura_min"], resumen["temperatura_media"], resumen["temperatura_max"]) == (9.0, 11.0, 13.0)
+    assert resumen["humedad_media"] == 80.0
+    assert resumen["lluvia_max_mm"] == 1.2
 
 
 def test_perfil_inexistente(bd):

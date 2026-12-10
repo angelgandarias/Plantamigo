@@ -223,6 +223,16 @@ def guardar_lectura(id_planta, temperatura=None, humedad=None, luz=None, calidad
         )
 
 
+def guardar_clima(clima):
+    """Guarda una lectura del clima exterior (el dict de clima.leer_clima) con la fecha actual."""
+    with conectar() as conexion:
+        conexion.execute(
+            """INSERT INTO clima (estado, descripcion, temperatura, humedad, lluvia_mm)
+               VALUES (%(estado)s, %(descripcion)s, %(temperatura)s, %(humedad)s, %(lluvia_mm)s)""",
+            clima,
+        )
+
+
 def ultimas_lecturas(id_planta, limite=100):
     """Devuelve las últimas lecturas de una planta, de la más reciente a la más antigua."""
     with conectar() as conexion:

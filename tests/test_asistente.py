@@ -68,6 +68,25 @@ def test_prompt_sin_planta_ni_lecturas():
     assert prompt.count("sin datos (el sensor no responde)") == 3
 
 
+CLIMA = {"estado": "Rain", "descripcion": "lluvia moderada", "codigo": 501, "temperatura": 9.5,
+         "humedad": 93, "lluvia_mm": 3.2, "lugar": "Bilbao", "antiguedad_s": 600}
+
+
+def test_prompt_incluye_el_tiempo_de_fuera():
+    prompt = asistente.construir_system_prompt(PLANTA, SENSORES, clima=CLIMA)
+    assert "El tiempo fuera, en Bilbao (OpenWeatherMap, hace 10 min)" in prompt
+    assert "Cielo: lluvia moderada" in prompt
+    assert "Temperatura en la calle: 9.5 °C; humedad del aire: 93 %" in prompt
+    assert "Lluvia en la última hora: 3.2 mm" in prompt
+    assert "31.5 °C" in prompt  #los sensores de la planta siguen estando
+
+
+def test_prompt_sin_tiempo_de_fuera():
+    prompt = asistente.construir_system_prompt(PLANTA, SENSORES)
+    assert "Sin datos del tiempo exterior" in prompt
+    assert "Cielo:" not in prompt
+
+
 def test_prompt_sin_perfil_usa_los_umbrales_de_siempre():
     prompt = asistente.construir_system_prompt(None, SENSORES)
     assert "menos de 12 °C es frío; de 12 a 25 °C estás a gusto; de 25 a 30 °C hace calor; 30 °C o más" in prompt
@@ -99,6 +118,16 @@ def test_prompt_luz_minima_por_debajo_de_la_oscuridad():
     sombra = {**PLANTA, "luz_min": 5.0}
     prompt = asistente.construir_system_prompt(sombra, SENSORES)
     assert "menos de 5 % es casi oscuridad; 5 % o más está bien." in prompt
+
+
+# ---------- Límite de mensajes ----------
+
+def test_limite_de_mensajes_por_ip():
+    limite = asistente.LimiteDeMensajes(maximo=3, ventana_s=60)
+    assert [limite.permitir("1.1.1.1", ahora=t) for t in (0, 1, 2, 3)] == [True, True, True, False]
+    assert limite.permitir("2.2.2.2", ahora=3)  #cada IP tiene su propia cuenta
+    assert limite.permitir("1.1.1.1", ahora=60.5)  #el mensaje del segundo 0 ya ha salido del minuto
+    assert not limite.permitir("1.1.1.1", ahora=60.9)  #los de 1, 2 y 60.5 siguen dentro
 
 
 # ---------- Historial ----------
@@ -143,6 +172,11 @@ def test_responder_envia_prompt_y_devuelve_texto(llm):
     mensajes = peticion["json"]["messages"]
     assert mensajes[0]["role"] == "system" and "20.0 %" in mensajes[0]["content"]
     assert mensajes[1] == {"role": "user", "content": "¿Tienes sed?"}
+
+
+def test_responder_envia_el_tiempo_de_fuera(llm):
+    asistente.responder([{"rol": "usuario", "texto": "¿Llueve?"}], PLANTA, SENSORES, CLIMA)
+    assert "Cielo: lluvia moderada" in llm.peticiones[0]["json"]["messages"][0]["content"]
 
 
 def test_responder_sin_clave_no_envia_authorization(llm, monkeypatch):

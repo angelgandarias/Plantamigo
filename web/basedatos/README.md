@@ -162,6 +162,17 @@ misma planta en el mismo instante.
 
 Al borrar un usuario se borran también sus plantas, sus lecturas y sus canciones desbloqueadas.
 
+**`clima`** (tiempo exterior de OpenWeatherMap; no va ligado a ninguna planta)
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `fecha` | fecha y hora con zona | Clave primaria, automática. Una fila cada `CLIMA_INTERVALO_HORAS`. |
+| `estado` | texto (30) | Grupo en inglés: `Clear`, `Clouds`, `Rain`, `Drizzle`, `Thunderstorm`, `Snow`... |
+| `descripcion` | texto (100) | En español, p. ej. "lluvia ligera". |
+| `temperatura` | decimal (1 decimal) | °C en la calle. |
+| `humedad` | decimal (1 decimal) | % de humedad del aire, entre 0 y 100. |
+| `lluvia_mm` | real | mm de lluvia en la última hora. |
+
 ## 5. Funciones disponibles en Python
 
 Se importan así desde `app.py` (que se ejecuta con la carpeta `web` en el path):
@@ -201,6 +212,13 @@ gestionar conexiones a mano. Las filas se devuelven como **diccionarios**
 | `guardar_lectura(id_planta, temperatura=None, humedad=None, luz=None, calidad_aire=None)` | nada | Pasad solo los sensores que tengáis; el resto queda NULL. |
 | `ultimas_lecturas(id_planta, limite=100)` | lista de dicts | De la más reciente a la más antigua. |
 | `media_y_limpieza(id_planta, n=7)` | dict o `None` | Ver sección 6. |
+
+### Clima exterior
+
+| Función | Devuelve | Notas |
+|---|---|---|
+| `guardar_clima(clima)` | nada | Guarda el dict de `clima.leer_clima()` con la fecha actual. Lo llama el hilo del clima de `app.py`. |
+| `consultas.clima_del_dia(dia)` | dict o `None` | Resumen de ese día (hora de Madrid): `estado` (el más repetido), `estados`, `temperatura_media/min/max`, `humedad_media`, `lluvia_max_mm`, `lecturas`. `None` si no hay lecturas. Lanza `ErrorConexionBD`/`ErrorConsultaBD` como `datos_del_dia`. |
 
 ### Canciones
 

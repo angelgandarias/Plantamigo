@@ -27,8 +27,8 @@ Puesta en marcha (desde la raíz del repositorio):
 
 La página **Chat** (`/chat`) permite hablar con la planta. En cada mensaje,
 `web/asistente.py` construye el *system prompt* con el perfil de la planta
-(tabla `plantas`, según `ID_PLANTA`) y las lecturas actuales de los sensores,
-y lo envía a un LLM.
+(tabla `plantas`, según `ID_PLANTA`), las lecturas actuales de los sensores
+y el tiempo de fuera (si hay clave de OpenWeatherMap), y lo envía a un LLM.
 
 Funciona con cualquier proveedor compatible con la API de OpenAI
 (`/chat/completions`). Se configura con variables de entorno, sin tocar código:
@@ -59,6 +59,8 @@ python web/app_local.py
 - Sin `ID_PLANTA` o sin base de datos, el chat usa un perfil genérico ("Plantamigo").
 - Las conversaciones no se guardan: el historial vive solo en el navegador y se pierde al recargar.
   Los mensajes sí se envían al proveedor del LLM.
+- Cada IP puede enviar como mucho 10 mensajes por minuto (`MENSAJES_POR_MINUTO` en `asistente.py`),
+  para que nadie de la red gaste el cupo del LLM. Si se pasa, el chat muestra un aviso (HTTP 429).
 - No subáis la clave al repositorio.
 
 ## Clima local (OpenWeatherMap)
@@ -83,6 +85,10 @@ cada `CLIMA_INTERVALO_HORAS` horas y guarda la última lectura en memoria.
 - `estado` va siempre en inglés (`Clear`, `Clouds`, `Rain`, `Drizzle`, `Thunderstorm`, `Snow`...),
   así que sirve para detectar lluvia o tormenta sin depender del idioma; `descripcion` va en español.
 - Sin clave, la web funciona igual y `clima` es `null`. Si una consulta falla, se reintenta a los 10 minutos.
+- Cada lectura se guarda también en la tabla `clima` de la BD. Al pulsar un día en el **calendario**
+  aparece un recuadro "Outside" con el tiempo que hizo fuera (icono, temperaturas mín./media/máx.,
+  humedad del aire y si llovió). `/api/dia/<fecha>` lo devuelve en el campo `clima` (`null` si ese día no hay).
+- El chat también recibe el tiempo de fuera: la planta puede comentar si llueve y no anima a salir a jugar con tormenta.
 
 ## Probar en local (sin Raspberry Pi)
 

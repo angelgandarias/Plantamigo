@@ -175,6 +175,31 @@
       </div>`;
     }
 
+    // Icono y texto del estado del tiempo de OpenWeatherMap (el "estado" llega siempre en inglés)
+    const TIEMPO = {
+      Clear: ["☀️", "Sunny"], Clouds: ["☁️", "Cloudy"], Rain: ["🌧️", "Rainy"],
+      Drizzle: ["🌦️", "Drizzly"], Thunderstorm: ["⛈️", "Stormy"], Snow: ["❄️", "Snowy"],
+    };
+
+    // Recuadro del tiempo que hizo fuera ese día
+    function pintarClima(c) {
+      const [icono, texto] = TIEMPO[c.estado] || ["🌫️", c.estado];
+      const temperatura = c.temperatura_media === null ? "No data"
+        : `${c.temperatura_min} – ${c.temperatura_max} °C <small>(avg ${c.temperatura_media} °C)</small>`;
+      return `<div class="clima-dato">
+        <h3>Outside</h3>
+        <div class="clima-fila">
+          <span class="grande">${icono}</span>
+          <div>
+            <b>${esc(texto)}</b><br>
+            🌡️ ${temperatura}<br>
+            ${c.humedad_media === null ? "" : `💧 Air humidity ${c.humedad_media} %<br>`}
+            ${c.hubo_lluvia ? "☔ It rained this day" : "🌂 No rain"}
+          </div>
+        </div>
+      </div>`;
+    }
+
     // En base al día que haya sido seleccionado, muestra los datos en la caja de la derecha
     async function seleccionarDia(fecha) {
       // Configurar la caja del calendario
@@ -203,14 +228,16 @@
       // Convierte los datos para que no sean un JSON
       const datos = await respuesta.json().catch(() => null);
 
-      // Conexión correcta, pero ese día no hay datos
-      if (!datos.hay_datos) {
+      // Conexión correcta, pero ese día no hay datos ni de la planta ni del tiempo
+      if (!datos.hay_datos && !datos.clima) {
         mostrar("📭", "Nothing saved for this day.");
         return;
       }
 
-      // Si todo va bien
-      mostrar("📊", datos.plantas.map(pintarPlanta).join(""));
+      // Si todo va bien: la planta (si hay) y debajo el tiempo de fuera (si hay)
+      const planta = datos.hay_datos ? datos.plantas.map(pintarPlanta).join("") : "";
+      const clima = datos.clima ? pintarClima(datos.clima) : "";
+      mostrar("📊", planta + clima);
     }
 
     dibujarCalendario();

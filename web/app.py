@@ -27,12 +27,12 @@ from sensores.temperature import leer_temperatura
 from sensores.lightSensor import leer_luz
 from sensores.moisture import abrir_bus, leer_dos_humedades, media
 from basedatos.acumulador import Acumulador, guardar_media_diaria
-from basedatos.consultas import datos_del_dia, ErrorConexionBD, ErrorConsultaBD
-from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil, borrar_usuario
+from basedatos.consultas import datos_del_dia, clima_del_dia, ErrorConexionBD, ErrorConsultaBD
+from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil, borrar_usuario, guardar_clima
 from ciclo_solar import es_de_dia, UBICACION_PREDETERMINADA
-from clima import leer_clima, ErrorClima, hay_lluvia_o_tormenta
+from clima import leer_clima, ErrorClima, hay_lluvia_o_tormenta, ESTADOS_DE_LLUVIA
 from lugares import buscar_lugares, ErrorLugares
-from asistente import responder, ErrorAsistente, HistorialNoValido
+from asistente import responder, ErrorAsistente, HistorialNoValido, LimiteDeMensajes
 from rangos import rangos_de
 from datetime import datetime
 from sensores.LED import mostrar_aviso
@@ -184,6 +184,12 @@ def clima_en_segundo_plano():
         except ErrorClima as error:
             print(f"[Clima] {error}")
             espera = min(REINTENTO_CLIMA, INTERVALO_CLIMA)
+        else:
+            # Se guarda en la BD para el calendario; si falla, el clima en memoria sigue valiendo
+            try:
+                guardar_clima(ultimo_clima["clima"])
+            except Exception as error:
+                print(f"[BD] No se pudo guardar el clima: {error}")
         time.sleep(espera)
 
 # Sin clave no se arranca el hilo: la web funciona igual, solo que sin clima
@@ -520,6 +526,17 @@ def api_dia(fecha):
         # Completa los rangos que el perfil deje en NULL, igual que en la página principal
         for planta in datos["plantas"]:
             planta["rangos"] = rangos_de(planta["rangos"])
+
+        # Clima exterior del día (None si ese día no se guardó). Si falla (p. ej. una BD creada
+        # antes de existir la tabla clima), el calendario sigue enseñando la planta
+        try:
+            clima = clima_del_dia(dia)
+        except (ErrorConexionBD, ErrorConsultaBD) as error:
+            print(f"[BD] No se pudo leer el clima del día: {error}")
+            clima = None
+        if clima is not None:
+            clima["hubo_lluvia"] = any(estado in ESTADOS_DE_LLUVIA for estado in clima["estados"])
+        datos["clima"] = clima
         return jsonify(datos)
     except ErrorConexionBD as error:
         print(f"[BD] No se pudo conectar: {error}")
@@ -570,8 +587,22 @@ def api_perfil():
                    rangos=rangos_de(planta))
 
 
+limite_chat = LimiteDeMensajes()
+
+
+#El clima de fuera con su antigüedad, para el chat (None si todavía no hay)
+def clima_con_antiguedad():
+    clima, hora = ultimo_clima["clima"], ultimo_clima["hora"]
+    if clima is None or hora is None:
+        return None
+    return {**clima, "antiguedad_s": round(time.time() - hora)}
+
+
 @app.route("/api/chat", methods=["POST"])
 def api_chat():
+    if not limite_chat.permitir(request.remote_addr):
+        return jsonify(error="limite", mensaje="Too many messages in a row, wait a moment."), 429
+
     data = request.get_json(silent=True) or {}
     hora = ultima["hora"]
     sensores = {
@@ -582,7 +613,7 @@ def api_chat():
         "antiguedad_s": None if hora is None else round(time.time() - hora),
     }
     try:
-        respuesta = responder(data.get("mensajes"), perfil_planta(), sensores)
+        respuesta = responder(data.get("mensajes"), perfil_planta(), sensores, clima_con_antiguedad())
     except HistorialNoValido as error:
         return jsonify(error="mensajes", mensaje=str(error)), 400
     except ErrorAsistente as error:

@@ -138,3 +138,13 @@ main {
   font-size: .95rem;
 }
 .indicador .grande { font-size: 3.2rem; line-height: 1.1; }
+
+/* Tiempo que hizo fuera ese día (OpenWeatherMap) */
+.clima-dato { width: 100%; margin-top: 1rem; }
+.clima-fila {
+  display: flex; align-items: center; justify-content: center; gap: 1rem;
+  border: 2px solid #ccc; border-radius: 12px;
+  padding: .6rem 1rem;
+  text-align: left; font-size: 1rem;
+}
+.clima-fila .grande { font-size: 3.2rem; line-height: 1.1; }
