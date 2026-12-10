@@ -10,6 +10,20 @@
 
     .error { color: #b00020; margin: 1rem 0 0; }
     summary { cursor: pointer; font-weight: bold; }
+
+    /* Layout en dos columnas: catálogo a la izquierda, IA y personalizada a la derecha */
+    .dos-columnas {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+      max-width: 900px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      align-items: start;
+    }
+    .dos-columnas .elegir { margin: 0; max-width: none; }
+    .derecha { display: flex; flex-direction: column; gap: 2rem; }
+    @media (max-width: 768px) { .dos-columnas { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -25,46 +39,157 @@
   <p class="error" style="text-align:center">{{ error }}</p>
   {% endif %}
 
-  <form class="elegir" method="post">
-    <h1>Choose your plant</h1>
-    <p>Name: <input name="nombre_planta" maxlength="100" required></p>
-    {% for p in perfiles %}
-    <p>
-      <label>
-        <input type="radio" name="id_perfil" value="{{ p.id_perfil }}" required>
-        <b>{{ p.nombre_perfil }}</b> {{ p.descripcion_perfil or "" }}
-      </label>
-    </p>
-    {% endfor %}
-    <button>Create plant</button>
-  </form>
+  <div class="dos-columnas">
 
-  <details class="elegir" {% if error %}open{% endif %}>
-    <summary>My plant is not in the list</summary>
-    <form method="post" action="/elegir-planta/personalizada">
-      <p>Type: <input name="nombre_perfil" maxlength="100" placeholder="Monstera" required></p>
-      <p>Name: <input name="nombre_planta" maxlength="100" placeholder="Moni" required></p>
-      <p>Description: <input name="descripcion_perfil" maxlength="200"></p>
+    <form class="elegir" method="post">
+      <h1>Choose your plant</h1>
+      <p>Name: <input name="nombre_planta" maxlength="100" required></p>
+      {% for p in perfiles %}
       <p>
-        Temperature (°C):
-        <input name="temperatura_min" type="number" step="0.1" placeholder="18" required>
-        to
-        <input name="temperatura_max" type="number" step="0.1" placeholder="26" required>
+        <label>
+          <input type="radio" name="id_perfil" value="{{ p.id_perfil }}" required>
+          <b>{{ p.nombre_perfil }}</b> {{ p.descripcion_perfil or "" }}
+        </label>
       </p>
-      <p>
-        Humidity (%):
-        <input name="humedad_min" type="number" step="0.1" min="0" max="100" placeholder="40" required>
-        to
-        <input name="humedad_max" type="number" step="0.1" min="0" max="100" placeholder="70" required>
-      </p>
-      <p>
-        Light (%):
-        <input name="luz_min" type="number" step="0.1" min="0" max="100" placeholder="30" required>
-        to
-        <input name="luz_max" type="number" step="0.1" min="0" max="100" placeholder="60" required>
-      </p>
-      <button>Create my plant</button>
+      {% endfor %}
+      <button>Create plant</button>
     </form>
-  </details>
+
+    <div class="derecha">
+      <details class="elegir" {% if error %}open{% endif %}>
+        <summary>Add manually</summary>
+        <form method="post" action="/elegir-planta/personalizada">
+          <p>Type: <input name="nombre_perfil" maxlength="100" placeholder="Monstera" required></p>
+          <p>Name: <input name="nombre_planta" maxlength="100" placeholder="Moni" required></p>
+          <p>Description: <input name="descripcion_perfil" maxlength="200"></p>
+          <p>
+            Temperature (°C):
+            <input name="temperatura_min" type="number" step="0.1" placeholder="18" required>
+            to
+            <input name="temperatura_max" type="number" step="0.1" placeholder="26" required>
+          </p>
+          <p>
+            Humidity (%):
+            <input name="humedad_min" type="number" step="0.1" min="0" max="100" placeholder="40" required>
+            to
+            <input name="humedad_max" type="number" step="0.1" min="0" max="100" placeholder="70" required>
+          </p>
+          <p>
+            Light (%):
+            <input name="luz_min" type="number" step="0.1" min="0" max="100" placeholder="30" required>
+            to
+            <input name="luz_max" type="number" step="0.1" min="0" max="100" placeholder="60" required>
+          </p>
+          <button>Create my plant</button>
+        </form>
+      </details>
+
+      <div class="elegir ia">
+        <h1>Not sure what plant you have?</h1>
+        <p class="estado">Upload a photo and the AI will try to recognise it and fill the form for you.</p>
+        <input type="file" id="foto-ia" accept="image/jpeg,image/jpg,image/png,image/webp" hidden>
+        <button type="button" id="boton-ia">Upload a photo</button>
+
+        <div class="resultado" id="resultado-ia" hidden>
+          <img id="miniatura-ia" alt="Uploaded photo">
+          <div>
+            <p class="estado" id="texto-ia"></p>
+            <button type="button" id="usar-ia" hidden>Use this plant</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const inputFoto = document.getElementById("foto-ia");
+    const botonIa = document.getElementById("boton-ia");
+    const resultadoIa = document.getElementById("resultado-ia");
+    const miniaturaIa = document.getElementById("miniatura-ia");
+    const textoIa = document.getElementById("texto-ia");
+    const botonUsar = document.getElementById("usar-ia");
+
+    botonIa.addEventListener("click", () => inputFoto.click());
+
+    inputFoto.addEventListener("change", () => {
+      const archivo = inputFoto.files[0];
+      if (!archivo) return;
+
+      if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(archivo.type)) {
+        textoIa.textContent = "Please choose a JPEG, PNG or WebP image";
+        miniaturaIa.removeAttribute("src");
+        botonUsar.hidden = true;
+        resultadoIa.hidden = false;
+        return;
+      }
+
+      const lector = new FileReader();
+      lector.onload = () => {
+        miniaturaIa.src = lector.result;
+        textoIa.textContent = "Analysing the photo...";
+        botonUsar.hidden = true;
+        resultadoIa.hidden = false;
+        reconocer(lector.result);
+      };
+      lector.readAsDataURL(archivo);
+    });
+
+    // Llama al endpoint y enseña lo que el modelo cree que es
+    async function reconocer(foto) {
+      try {
+        const r = await fetch("/api/planta/reconocer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ foto: foto }),
+        });
+        const datos = await r.json();
+
+        if (!r.ok) {
+          textoIa.textContent = datos.mensaje || "Could not recognise the photo";
+          return;
+        }
+        if (datos.tipo && datos.id_perfil) {
+          textoIa.textContent = "I think it is a " + datos.tipo + ". Do you want to use it?";
+          botonUsar.onclick = () => usarPlanta(datos);
+          botonUsar.hidden = false;
+        } else if (datos.nombre_comun) {
+          textoIa.textContent = "I think it is a " + datos.nombre_comun
+            + ", but it is not in our catalogue. You can create it with your own ranges.";
+          botonUsar.onclick = () => usarPlanta(datos);
+          botonUsar.hidden = false;
+        } else {
+          textoIa.textContent = "I could not recognise this plant. Please choose a type.";
+        }
+      } catch (error) {
+        textoIa.textContent = "Could not reach the server.";
+      }
+    }
+
+    // Rellena el formulario de "My plant is not in the list" con el tipo que
+    // ha adivinado el modelo; el nombre lo escribe el usuario a mano
+    function usarPlanta(datos) {
+      const personalizada = document.querySelector('form[action="/elegir-planta/personalizada"]');
+      const bloque = personalizada.closest("details");
+
+      // Si está en el catálogo se usa su tipo; si no, el nombre que ha dicho el modelo
+      personalizada.querySelector('input[name="nombre_perfil"]').value = datos.tipo || datos.nombre_comun || "";
+      personalizada.querySelector('input[name="descripcion_perfil"]').value = datos.descripcion || "";
+
+      if (datos.rangos) {
+        personalizada.querySelector('input[name="temperatura_min"]').value = datos.rangos.temperatura_min;
+        personalizada.querySelector('input[name="temperatura_max"]').value = datos.rangos.temperatura_max;
+        personalizada.querySelector('input[name="humedad_min"]').value = datos.rangos.humedad_min;
+        personalizada.querySelector('input[name="humedad_max"]').value = datos.rangos.humedad_max;
+        personalizada.querySelector('input[name="luz_min"]').value = datos.rangos.luz_min;
+        // null significa que tolera cualquier cantidad de luz: se pone el máximo
+        personalizada.querySelector('input[name="luz_max"]').value = datos.rangos.luz_max ?? 100;
+      }
+
+      bloque.open = true;
+      bloque.scrollIntoView({ behavior: "smooth" });
+      resultadoIa.hidden = true;
+    }
+  </script>
 </body>
 </html>

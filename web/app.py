@@ -32,7 +32,7 @@ from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_plan
 from ciclo_solar import es_de_dia, UBICACION_PREDETERMINADA
 from clima import leer_clima, ErrorClima, hay_lluvia_o_tormenta, ESTADOS_DE_LLUVIA
 from lugares import buscar_lugares, ErrorLugares
-from asistente import responder, ErrorAsistente, HistorialNoValido, FotoNoValida, LimiteDeMensajes
+from asistente import responder, ErrorAsistente, HistorialNoValido, FotoNoValida, LimiteDeMensajes, identificar_planta
 from rangos import rangos_de
 from datetime import datetime
 from sensores.LED import mostrar_aviso
@@ -622,6 +622,44 @@ def api_chat():
     except ErrorAsistente as error:
         return jsonify(error="llm", mensaje=str(error)), 503
     return jsonify(respuesta=respuesta)
+
+
+@app.route("/api/planta/reconocer", methods=["POST"])
+def api_planta_reconocer():
+    """Lee una foto y devuelve el tipo de planta que el modelo cree que es.
+
+    Cuerpo: { "foto": "data:image/..." }
+    Respuesta: { "tipo": "Pothos" | null, "id_perfil": int | null,
+                "nombre_sugerido": "Golden Pothos" }
+    """
+    if "id_usuario" not in session:
+        return jsonify(mensaje="Log in to recognize plants"), 401
+
+    data = request.get_json(silent=True) or {}
+    foto = data.get("foto")
+
+    try:
+        resultado = identificar_planta(foto, [p["nombre_perfil"] for p in perfiles_planta()])
+    except FotoNoValida as error:
+        return jsonify(error="foto", mensaje=str(error)), 400
+    except ErrorAsistente as error:
+        return jsonify(error="llm", mensaje=str(error)), 503
+
+    tipo = resultado["tipo"]
+    comun = resultado["nombre_comun"]
+
+    perfil = perfil_por_nombre(tipo) if tipo else None
+    id_perfil = perfil["id_perfil"] if perfil else None
+
+    # Si la planta está en el catálogo, la descripción y los rangos de la BD
+    # son más fiables; si no, se usan los que ha adivinado el modelo
+    if perfil:
+        descripcion, rangos = perfil["descripcion_perfil"], rangos_de(perfil)
+    else:
+        descripcion, rangos = resultado["descripcion"], resultado["rangos"]
+
+    return jsonify(tipo=tipo, id_perfil=id_perfil, nombre_comun=comun,
+                   descripcion=descripcion, rangos=rangos)
 
 
 if __name__ == "__main__":

@@ -143,3 +143,9 @@ h1, h2, h3, .valor { color: var(--verde); }
   background: #c0392b; 
   color: white; 
 }
+
+.ia .estado { color: var(--gris); margin: .8rem 0; }
+.ia .resultado { display: flex; align-items: center; gap: 1rem; margin: .8rem 0; }
+.ia .resultado[hidden] { display: none; }
+.ia .resultado img { height: 80px; border: 3px solid var(--verde); border-radius: 10px; }
+.ia button { margin-top: .5rem; }

@@ -207,25 +207,17 @@ def preparar_foto(foto):
 
 # ---------- Llamada al LLM ----------
 
-def responder(mensajes, planta, sensores, foto=None, clima=None):
-    """Devuelve la respuesta de la planta al último mensaje del usuario."""
+def _pedir_al_llm(mensajes, temperature=None):
+    """Manda los mensajes a /chat/completions y devuelve el texto de la respuesta."""
     url_base = os.environ.get("LLM_BASE_URL")
     modelo = os.environ.get("LLM_MODEL")
     if not url_base or not modelo:
         raise ErrorAsistente("The chat is not set up yet (LLM_BASE_URL and LLM_MODEL are missing).")
 
-    historial = preparar_historial(mensajes)
-    if foto:
-        historial[-1]["content"] = [
-            {"type": "text", "text": historial[-1]["content"]},
-            {"type": "image_url", "image_url": {"url": preparar_foto(foto)}},
-        ]
+    cuerpo = {"model": modelo, "messages": mensajes}
+    if temperature is not None:
+        cuerpo["temperature"] = temperature
 
-    cuerpo = {
-        "model": modelo,
-        "messages": [{"role": "system", "content": construir_system_prompt(planta, sensores, clima=clima)}]
-        + historial,
-    }
     # User-Agent propio porque algunos proveedores rechazan con
     # 403 el de urllib por defecto
     cabeceras = {"Content-Type": "application/json", "User-Agent": "Plantamigo/1.0"}
@@ -266,3 +258,84 @@ def responder(mensajes, planta, sensores, foto=None, clima=None):
     if not texto or not texto.strip():
         raise ErrorAsistente("The LLM returned an empty answer.")
     return texto.strip()
+
+def responder(mensajes, planta, sensores, foto=None, clima=None):
+    """Devuelve la respuesta de la planta al último mensaje del usuario."""
+    historial = preparar_historial(mensajes)
+    if foto:
+        historial[-1]["content"] = [
+            {"type": "text", "text": historial[-1]["content"]},
+            {"type": "image_url", "image_url": {"url": preparar_foto(foto)}},
+        ]
+    return _pedir_al_llm(
+        [{"role": "system", "content": construir_system_prompt(planta, sensores, clima=clima)}]
+        + historial
+    )
+
+
+#Reconocer planta
+PROMPT_IDENTIFICAR = """Eres un botánico que ayuda a la app Plantamigo.
+Mira la foto y di qué planta es (nombre común en inglés).
+Luego decide si esa planta es uno de estos tipos de nuestro catálogo: {tipos}.
+Contesta SOLO con un JSON válido, sin explicaciones ni bloques de código:
+{{"nombre_comun": "<qué planta es>", "tipo": "<uno de la lista o null>",
+  "descripcion": "<frase corta sobre cómo cuidarla>",
+  "temperatura_min": <°C>, "temperatura_max": <°C>,
+  "humedad_min": <%>, "humedad_max": <%>,
+  "luz_min": <%>, "luz_max": <% o null>}}
+En "tipo" solo puede haber uno de la lista o null. NUNCA inventes un tipo que no esté en la lista: si la foto es un Sunflower y no está, pon "tipo": null y "nombre_comun": "Sunflower".
+"descripcion" es una frase corta en inglés (máximo 200 caracteres), en tercera persona, con el mismo estilo que estas: "Prefers partial shade and high humidity." o "Very tough; tolerates low light and dry air."
+Los rangos son los ideales para esa planta según tu conocimiento botánico: temperatura en °C, humedad del suelo y luz en %. "luz_max" es null si tolera cualquier cantidad de luz. Usa números redondos y realistas."""
+
+
+def _json_del_texto(texto):
+    """Quita el bloque de código que algunos modelos ponen alrededor del JSON."""
+    texto = texto.strip()
+    if texto.startswith("```"):
+        texto = texto[3:]
+        if texto.startswith("json"):
+            texto = texto[4:]
+        texto = texto.removesuffix("```")
+    return texto.strip()
+
+
+def _numero(valor):
+    """Convierte a float si el modelo ha devuelto un número; si no, None."""
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        return float(valor)
+    return None
+
+
+def identificar_planta(foto, tipos):
+    """Pregunta al modelo qué planta sale en la foto.
+
+    tipos: nombres de perfil que existen en la base de datos.
+    Devuelve {"tipo": str|None, "nombre_comun": str, "descripcion": str, "rangos": dict}.
+    "tipo" solo tiene valor si coincide con uno de la lista; "nombre_comun"
+    es lo que el modelo cree que es; "rangos" son los ideales que ha adivinado.
+    """
+    mensajes = [
+        {"role": "system", "content": PROMPT_IDENTIFICAR.format(tipos=", ".join(tipos))},
+        {"role": "user", "content": [
+            {"type": "text", "text": "What plant is this?"},
+            {"type": "image_url", "image_url": {"url": preparar_foto(foto)}},
+        ]},
+    ]
+    texto = _pedir_al_llm(mensajes, temperature=0)
+    try:
+        datos = json.loads(_json_del_texto(texto))
+    except json.JSONDecodeError:
+        print(f"[LLM] La identificación no es JSON: {texto[:200]}")
+        return {"tipo": None, "nombre_comun": "", "descripcion": "", "rangos": None}
+
+    tipo = datos.get("tipo")
+    tipo = tipo.strip() if isinstance(tipo, str) else None
+    comun = datos.get("nombre_comun")
+    comun = comun.strip() if isinstance(comun, str) else ""
+    descripcion = datos.get("descripcion")
+    descripcion = descripcion.strip()[:200] if isinstance(descripcion, str) else ""
+    rangos = {campo: _numero(datos.get(campo))
+              for campo in ("temperatura_min", "temperatura_max",
+                            "humedad_min", "humedad_max", "luz_min", "luz_max")}
+    return {"tipo": tipo or None, "nombre_comun": comun,
+            "descripcion": descripcion, "rangos": rangos}
