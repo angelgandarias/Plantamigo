@@ -1,6 +1,6 @@
 TEXTOS_AVISOS = {
     "seca": ["I'm thirsty!", "Please water me"],
-    "encharcada": ["Too much water!", "Let my soil dry"],
+    "encharcada": ["I'm watered!", "Thank you :D"],
     "calor": ["It's too hot!", "Move me to shade"],
     "frio": ["I'm cold!", "I need warmth"],
     "poca_luz": ["It's too dark!", "I need more sun"],

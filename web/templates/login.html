@@ -48,12 +48,17 @@
       {% endif %}
     </nav>
 
-    <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+    <div class="cabecera-derecha">
+      {% if "id_usuario" in session %}
+        <span class="monedas-cabecera" title="Your coins">🪙 {{ monedas_cabecera }}</span>
+      {% endif %}
+        <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+    </div>
   </header>
 
   {% if planta %}
     <section class="login planta" id="caja-planta">
-      <h2>🪴 {{ planta.nombre_planta }}</h2>
+      <h1>{{ planta.nombre_planta }}</h1>
       <p>Type: <b>{{ planta.tipo_planta }}</b></p>
       {% if planta.descripcion_planta %}
       <p>{{ planta.descripcion_planta }}</p>

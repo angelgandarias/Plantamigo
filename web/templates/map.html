@@ -12,7 +12,7 @@
     .mapa-pagina { display: flex; flex-direction: column; gap: 1rem; padding: 1rem 2rem; }
     .mapa-barra { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
     .mapa-barra select, .mapa-barra button { font-size: 1.1rem; padding: .5rem .9rem; border-radius: 10px; border: 2px solid #2e7d32; background: #fff; cursor: pointer; }
-    #mapa { height: 65vh; min-height: 380px; border-radius: 14px; border: 2px solid #2e7d32; }
+    #mapa { height: calc(100vh - 220px); min-height: 380px; border-radius: 14px; border: 2px solid #2e7d32; }
     #mapa-estado { font-size: 1.1rem; }
   </style>
 </head>
@@ -32,7 +32,12 @@
       {% endif %}
     </nav>
 
-    <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+    <div class="cabecera-derecha">
+      {% if "id_usuario" in session %}
+        <span class="monedas-cabecera" title="Your coins">🪙 {{ monedas_cabecera }}</span>
+      {% endif %}
+        <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+    </div>
   </header>
 
   <main class="mapa-pagina">
@@ -70,12 +75,64 @@
     const capa = L.layerGroup().addTo(mapa);
     const estado = document.getElementById("mapa-estado");
 
+    const ID_USUARIO = {{ session.get("id_usuario") | tojson }};
+    let quedanHoy = {{ quedan_hoy }};
+    let botones = [];
+
+    // Los lugares ya reclamados por este usuario y se guardan en el navegador (localStorage)
+    const CLAVE_RECLAMADOS = "lugares_reclamados_" + ID_USUARIO;
+
+    function leerReclamados() {
+      const texto = localStorage.getItem(CLAVE_RECLAMADOS);
+      if (texto === null) {
+        return [];
+      }
+      return JSON.parse(texto);
+    }
+
+    function guardarReclamado(id) {
+      const reclamados = leerReclamados();
+      reclamados.push(id);
+      localStorage.setItem(CLAVE_RECLAMADOS, JSON.stringify(reclamados));
+    }
+
+    // Al pasarte del limite diario
+    function bloquearBotones() {
+      for (const boton of botones) {
+        boton.disabled = true;
+        boton.textContent = "🔒 Come back tomorrow";
+      }
+    }
+
+    // Reclamar
+    async function reclamar(id, marcador) {
+      try {
+        const r = await fetch("/api/mapa/reclamar", { method: "POST" });
+        const datos = await r.json();
+        estado.textContent = datos.mensaje;
+
+        if (r.ok) {
+          guardarReclamado(id);
+          capa.removeLayer(marcador);
+        }
+        if (datos.quedan !== undefined) {
+          quedanHoy = datos.quedan;
+        }
+        if (quedanHoy <= 0) {
+          bloquearBotones();
+        }
+      } catch {
+        estado.textContent = "📡 Can't connect to the server.";
+      }
+    }
+
     async function buscar() {
       const centro = mapa.getCenter();
       const filtro = document.getElementById("filtro").value;
       const radio = document.getElementById("radio").value;
       estado.textContent = "Loading...";
       capa.clearLayers();
+      botones = [];
 
       let respuesta;
       try {
@@ -91,14 +148,33 @@
       }
 
       datos.lugares.forEach(l => {
+        // Si ya está reclamado, no ponerlo
+        if (leerReclamados().includes(l.id)) {
+          return;
+        }
+
         // textContent para que un nombre raro no pueda meter HTML en el popup
         const popup = document.createElement("div");
         const nombre = document.createElement("b");
         nombre.textContent = l.nombre;
         popup.append(nombre, document.createElement("br"),
                      `${l.tipo} · ${l.distancia} m away`);
-        L.marker([l.lat, l.lon]).bindPopup(popup).addTo(capa);
+        const marcador = L.marker([l.lat, l.lon]).bindPopup(popup).addTo(capa);
+
+        // El botón solo sale con la sesión iniciada
+        if (ID_USUARIO !== null) {
+          const boton = document.createElement("button");
+          boton.textContent = "I’ve already been there";
+          boton.onclick = () => reclamar(l.id, marcador);
+          popup.append(document.createElement("br"), boton);
+          botones.push(boton);
+        }
       });
+
+      if (quedanHoy <= 0) {
+        bloquearBotones();
+      }
+
       estado.textContent = datos.lugares.length
         ? `✅ ${datos.lugares.length} places found`
         : "📭 No places found here.";

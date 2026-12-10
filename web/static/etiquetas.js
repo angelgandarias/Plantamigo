@@ -4,7 +4,7 @@
 // Cuánto hay que salirse del rango para pasar de aviso a "Danger"
 const SENSORES = {
   temperatura: { margen: 5,  bajo: "Cold",      alto: "Hot" },         // °C
-  humedad:     { margen: 15, bajo: "Dry",       alto: "Too wet" },     // puntos de %
+  humedad:     { margen: 15, bajo: "Dry",       alto: "Watered" },     // puntos de %
   luz:         { margen: 15, bajo: "Low light", alto: "Too bright" },  // puntos de %
 };
 
@@ -15,6 +15,10 @@ function etiqueta(sensor, valor, rangos) {
   const { margen, bajo, alto } = SENSORES[sensor];
   const min = rangos[`${sensor}_min`];
   const max = rangos[`${sensor}_max`];  // puede ser null: sin límite por arriba
+
+  if (sensor === "humedad" && max !== null && valor > max) {
+    return { texto: alto, clase: "etiqueta-regada" };
+  }
 
   let texto = "Good";
   let distancia = 0;  // cuánto se sale del rango

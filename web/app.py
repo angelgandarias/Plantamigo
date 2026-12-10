@@ -35,7 +35,7 @@ from lugares import buscar_lugares, ErrorLugares
 from asistente import responder, ErrorAsistente, HistorialNoValido, FotoNoValida, LimiteDeMensajes, identificar_planta
 from rangos import rangos_de
 from datetime import datetime
-from sensores.LED import mostrar_aviso
+from sensores.LED import mostrar_aviso, mostrar_texto
 from avisos import TEXTOS_AVISOS, buscar_avisos, reiniciar_excesos
 import monedas
 
@@ -110,6 +110,12 @@ avisos_anteriores = []
 def ensenar_aviso_en_pantalla(aviso):
     fila1 = TEXTOS_AVISOS[aviso][0]
     fila2 = TEXTOS_AVISOS[aviso][1]
+
+    if aviso == "encharcada":
+        mostrar_texto(fila1, fila2)
+        time.sleep(10)
+        mostrar_texto("")  # deja la pantalla en blanco
+        return
 
     with sonando:
         mostrar_aviso(fila1, fila2)
@@ -215,6 +221,10 @@ def usuario_sin_planta():
     else:
         return False
 
+@app.context_processor
+def monedas_para_la_cabecera():
+    return {"monedas_cabecera": monedas.ver_monedas(session.get("id_usuario"))}
+
 @app.route("/")
 def inicio():
     if usuario_sin_planta():
@@ -319,8 +329,11 @@ def calendar():
 
 @app.route("/map")
 def mapa():
-    return render_template("map.html", lat=UBICACION_PREDETERMINADA.latitude,
-                           lon=UBICACION_PREDETERMINADA.longitude)
+    quedan_hoy = 0
+    if "id_usuario" in session:
+        quedan_hoy = lugares_que_quedan_hoy(session["id_usuario"])
+
+        return render_template("map.html", lat=UBICACION_PREDETERMINADA.latitude, lon=UBICACION_PREDETERMINADA.longitude, quedan_hoy=quedan_hoy)
 
 
 #Lugares de naturaleza cerca de un punto (la clave de OpenTripMap se queda en el servidor)
@@ -343,6 +356,52 @@ def api_lugares():
 @app.route("/chat")
 def chat():
     return render_template("chat.html")
+
+PUNTOS_POR_LUGAR = 100   # puntos por cada lugar
+LUGARES_POR_DIA = 2      # cuántos lugares se pueden reclamar al día
+
+# Cuántos lugares ha reclamado hoy cada usuario: {id_usuario: {"dia": "2026-12-10", "cuantos": 1}}
+# Solo vive en memoria: si se reinicia la app, la cuenta del día vuelve a empezar.
+reclamados_hoy = {}
+
+def lugares_que_quedan_hoy(id_usuario):
+    hoy = datetime.now().date().isoformat()
+    registro = reclamados_hoy.get(id_usuario)
+
+    # Si hoy todavía no ha reclamado ninguno, le quedan todos
+    if registro is None or registro["dia"] != hoy:
+        return LUGARES_POR_DIA
+
+    return LUGARES_POR_DIA - registro["cuantos"]
+
+def apuntar_lugar_reclamado(id_usuario):
+    hoy = datetime.now().date().isoformat()
+    registro = reclamados_hoy.get(id_usuario)
+
+    if registro is None or registro["dia"] != hoy:
+        reclamados_hoy[id_usuario] = {"dia": hoy, "cuantos": 1}
+    else:
+        registro["cuantos"] = registro["cuantos"] + 1
+
+# El usuario reclama los puntos de un lugar del mapa.
+# Qué lugares ha visitado no se guarda aquí, lo guarda el navegador (ver map.html).
+@app.route("/api/mapa/reclamar", methods=["POST"])
+def api_reclamar_lugar():
+    if "id_usuario" not in session:
+        return jsonify(mensaje="Log in to earn coins"), 401
+
+    id_usuario = session["id_usuario"]
+    if lugares_que_quedan_hoy(id_usuario) <= 0:
+        return jsonify(mensaje="🔒 No more coins today. Come back tomorrow!", quedan=0), 429
+
+    try:
+        monedas.sumar_monedas(id_usuario, PUNTOS_POR_LUGAR)
+    except Exception as error:
+        print(f"[BD] No se pudieron sumar los puntos: {error}")
+        return jsonify(mensaje="Could not save your coins"), 503
+
+    apuntar_lugar_reclamado(id_usuario)
+    return jsonify(mensaje=f"🪙 +{PUNTOS_POR_LUGAR} coins!", quedan=lugares_que_quedan_hoy(id_usuario))
 
 @app.route("/tienda")
 def tienda():

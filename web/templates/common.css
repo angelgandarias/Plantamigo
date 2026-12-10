@@ -109,12 +109,14 @@ h1, h2, h3, .valor { color: var(--verde); }
 .etiqueta-bien, .valor.etiqueta-bien { color: var(--verde); }
 .etiqueta-aviso, .valor.etiqueta-aviso { color: #b45f06; }
 .etiqueta-peligro, .valor.etiqueta-peligro { color: #b3261e; }
+.etiqueta-regada, .valor.etiqueta-regada { color: #1565c0; }
 .etiqueta-sin-datos, .valor.etiqueta-sin-datos { color: var(--gris); }
 
 /* Semáforo: tarjetas del inicio y recuadros del calendario según el estado del sensor */
 .estado-bien,      .tarjeta.estado-bien      { border: 6px solid #2e7d32; background: #dff3dc; }
 .estado-aviso,     .tarjeta.estado-aviso     { border: 6px solid #e08600; background: #ffefd1; }
 .estado-peligro,   .tarjeta.estado-peligro   { border: 6px solid #c62828; background: #fddedb; }
+.estado-regada,    .tarjeta.estado-regada    { border: 6px solid #1565c0; background: #dbeafe; }
 .estado-sin-datos, .tarjeta.estado-sin-datos { border: 6px solid #8a948c; background: #eceeec; }
 .tarjeta[class*="estado-"] h2 { color: var(--tinta); }
 .tarjeta .icono { font-size: 8rem; margin-bottom: .8rem; }
@@ -149,3 +151,16 @@ h1, h2, h3, .valor { color: var(--verde); }
 .ia .resultado[hidden] { display: none; }
 .ia .resultado img { height: 80px; border: 3px solid var(--verde); border-radius: 10px; }
 .ia button { margin-top: .5rem; }
+
+.cabecera-derecha {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.monedas-cabecera {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--verde);
+}

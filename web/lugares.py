@@ -53,6 +53,7 @@ def buscar_lugares(latitud, longitud, radio=5000, filtro="naturaleza"):
     try:
         return [
             {
+                "id": p.get("xid"),
                 "nombre": p["name"],
                 "lat": p["point"]["lat"],
                 "lon": p["point"]["lon"],

@@ -26,7 +26,12 @@
           {% endif %}
       </nav>
 
-      <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+    <div class="cabecera-derecha">
+      {% if "id_usuario" in session %}
+        <span class="monedas-cabecera" title="Your coins">🪙 {{ monedas_cabecera }}</span>
+      {% endif %}
+        <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+    </div>
     </header>
 
   <h1>Current statistics</h1>
@@ -106,7 +111,7 @@
 
       // La tarjeta entera toma el color del estado (verde, naranja, rojo o gris)
       const tarjeta = elemento.closest(".tarjeta");
-      tarjeta.classList.remove("estado-bien", "estado-aviso", "estado-peligro", "estado-sin-datos");
+      tarjeta.classList.remove("estado-bien", "estado-aviso", "estado-peligro", "estado-regada", "estado-sin-datos");
       tarjeta.classList.add(clase.replace("etiqueta-", "estado-"));
     }
 
@@ -184,7 +189,6 @@
     }
     // AVISO NARANJA
     //let avisoSecoMostrado = false
-    let prevHumVal = 100
     //let temporizadorAviso
 
     // Aviso dentro de la página (no bloquea como alert); se cierra solo o con la ✕
@@ -220,15 +224,19 @@
       avisoLluviaCerrado = true;
     }
 
+    let estabaRegada = null
+
     function estadoHumedad(h) {
-      if (h-prevHumVal > 15) tocarMelodia()
-      prevHumVal = h
-      if (h > rangos.humedad_max) {
-        //avisoSecoMostrado = false
-        return { icono: "💦", mensaje: "The soil is very damp; there’s no need to water it." };
+      const regada = h > rangos.humedad_max;
+      if (regada && estabaRegada === false) {
+        tocarMelodia();
+      }
+      estabaRegada = regada;
+
+      if (regada) {
+        return { icono: "💦", mensaje: "Thanks for watering me! I'm happy and don't need more water for now." };
       }
       if (h >= rangos.humedad_min) {
-        //avisoSecoMostrado = false
         return { icono: "🪴", mensaje: "The humidity is just right; the plant is happy!" };
       }
       //if(!avisoSecoMostrado){

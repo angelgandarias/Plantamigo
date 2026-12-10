@@ -24,12 +24,17 @@
       <a href="/tienda" class="activo">Shop</a>
     </nav>
 
-    <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+    <div class="cabecera-derecha">
+      {% if "id_usuario" in session %}
+        <span class="monedas-cabecera" title="Your coins">🪙 {{ monedas_cabecera }}</span>
+      {% endif %}
+        <button class="usuario" title="Profile" onclick="location.href='/login'">👤</button>
+    </div>
   </header>
 
   <main class="tienda">
     <h1>Shop</h1>
-    <p class="monedas">🪙 {{ monedas }} coins</p>
+    <p class="monedas">Each song 100 🪙</p>
     <p>Tap a song to buy it.</p>
     <p class="estado" id="estado"></p>
 
