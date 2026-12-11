@@ -4,3 +4,8 @@ python-dotenv
 astral
 google-auth
 requests
+pytest
+gpiozero
+smbus2
+seeed-python-dht
+seeed-grove-py @ git+https://github.com/Seeed-Studio/grove.py

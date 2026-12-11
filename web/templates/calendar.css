@@ -2,11 +2,6 @@
   cursor: pointer;
 }
 
-.titulo-pagina { 
-    font-size: 1.6rem; 
-    font-weight: 700; 
-}
-
 .usuario {
   justify-self: end;
   width: 56px; height: 56px;

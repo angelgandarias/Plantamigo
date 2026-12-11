@@ -16,8 +16,8 @@ RAIZ_REPO = os.path.dirname(CARPETA_WEB)
 sys.path.insert(0, RAIZ_REPO)
 sys.path.insert(0, os.path.join(RAIZ_REPO, "sensores"))
 
-# Variables de entorno desde el fichero .env de la raíz (si existe). Va antes de leer
-# ID_PLANTA y compañía; las variables ya definidas en la terminal tienen prioridad.
+# Variables de entorno desde el fichero .env de la raíz (si existe); las que ya
+# están definidas en la terminal tienen prioridad sobre las del .env.
 from dotenv import load_dotenv
 load_dotenv(os.path.join(RAIZ_REPO, ".env"))
 
@@ -441,8 +441,7 @@ def tienda():
             "comprada": clave in mis_canciones,
         }
         canciones.append(cancion)
-    return render_template("tienda.html", canciones=canciones, monedas=monedas.ver_monedas(session.get("id_usuario")),
-                           precio=monedas.PRECIO_CANCION)
+    return render_template("tienda.html", canciones=canciones, precio=monedas.PRECIO_CANCION)
 
 @app.route("/api/tienda/comprar", methods=["POST"])
 def api_comprar():
@@ -466,10 +465,6 @@ def api_comprar():
         return jsonify(mensaje="You already have this song!"), 409
     else:
         return jsonify(mensaje="Not enough coins!"), 400
-
-@app.route("/api/monedas")
-def api_monedas():
-    return jsonify(monedas=monedas.ver_monedas(session.get("id_usuario")))
 
 @app.route("/login")
 def login():
@@ -745,11 +740,12 @@ def api_chat():
 
 @app.route("/api/planta/reconocer", methods=["POST"])
 def api_planta_reconocer():
-    """Lee una foto y devuelve el tipo de planta que el modelo cree que es.
+    """Lee una foto y devuelve la planta que el modelo cree que es.
 
     Cuerpo: { "foto": "data:image/..." }
     Respuesta: { "tipo": "Pothos" | null, "id_perfil": int | null,
-                "nombre_sugerido": "Golden Pothos" }
+                "nombre_comun": "Golden Pothos", "descripcion": "...",
+                "rangos": { "temperatura_min": 12, "humedad_max": 70, ... } }
     """
     if "id_usuario" not in session:
         return jsonify(mensaje="Log in to recognize plants"), 401
