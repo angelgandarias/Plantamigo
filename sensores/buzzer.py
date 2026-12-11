@@ -1,8 +1,6 @@
 """Buzzer de Plantamigo (pin D22 = GPIO22).
 """
 
-import os
-import sys
 from time import sleep
 from gpiozero import PWMOutputDevice
 from repertorio import REPERTORIO

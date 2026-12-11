@@ -19,6 +19,7 @@ class ServidorFalso(BaseHTTPRequestHandler):
     peticiones = []
     estado = 200
     respuesta = {"choices": [{"message": {"content": " ¡Hola! 🌻 "}}]}
+    crudo = None  # si tiene bytes, se mandan tal cual en vez de `respuesta`
 
     def do_POST(self):
         cuerpo = self.rfile.read(int(self.headers["Content-Length"]))
@@ -26,7 +27,7 @@ class ServidorFalso(BaseHTTPRequestHandler):
             {"ruta": self.path, "auth": self.headers.get("Authorization"),
              "agente": self.headers.get("User-Agent"), "json": json.loads(cuerpo)}
         )
-        datos = json.dumps(ServidorFalso.respuesta).encode()
+        datos = ServidorFalso.crudo or json.dumps(ServidorFalso.respuesta).encode()
         self.send_response(ServidorFalso.estado)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -42,6 +43,7 @@ def llm(monkeypatch):
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
     ServidorFalso.peticiones = []
     ServidorFalso.estado = 200
+    ServidorFalso.crudo = None
     monkeypatch.setenv("LLM_BASE_URL", f"http://127.0.0.1:{servidor.server_port}/v1/")
     monkeypatch.setenv("LLM_MODEL", "modelo-de-prueba")
     monkeypatch.setenv("LLM_API_KEY", "clave-de-prueba")
@@ -211,3 +213,21 @@ def test_responder_respuesta_rara(llm, monkeypatch):
     monkeypatch.setattr(llm, "respuesta", {"algo": "inesperado"})
     with pytest.raises(asistente.ErrorAsistente, match="unexpected"):
         asistente.responder([{"rol": "usuario", "texto": "hola"}], None, SENSORES)
+
+
+def test_responder_respuesta_que_no_es_json(llm):
+    llm.crudo = b"<html>502 Bad Gateway</html>"
+    with pytest.raises(asistente.ErrorAsistente, match="unexpected"):
+        asistente.responder([{"rol": "usuario", "texto": "hola"}], None, SENSORES)
+
+
+# ---------- Reconocer planta ----------
+
+FOTO = "data:image/jpeg;base64,AAAA"
+
+
+@pytest.mark.parametrize("contenido", ["[1, 2, 3]", "42", '"Sunflower"', "esto no es JSON"])
+def test_identificar_planta_respuesta_que_no_es_un_objeto(llm, monkeypatch, contenido):
+    monkeypatch.setattr(llm, "respuesta", {"choices": [{"message": {"content": contenido}}]})
+    assert asistente.identificar_planta(FOTO, ["Cactus"]) == {
+        "tipo": None, "nombre_comun": "", "descripcion": "", "rangos": None}

@@ -22,16 +22,16 @@ FILTROS = {
 
 
 class ErrorLugares(Exception):
-    """No se han podido leer los lugares."""
+    """No se han podido leer los lugares. El mensaje (en inglés, como la web) se enseña en el mapa."""
 
 
 def buscar_lugares(latitud, longitud, radio=5000, filtro="naturaleza"):
     """Devuelve una lista de {nombre, lat, lon, tipo, distancia} o lanza ErrorLugares."""
     clave = os.environ.get("OPENTRIPMAP_API_KEY")
     if not clave:
-        raise ErrorLugares("Falta OPENTRIPMAP_API_KEY en el .env")
+        raise ErrorLugares("The map is not set up yet (OPENTRIPMAP_API_KEY is missing)")
     if filtro not in FILTROS:
-        raise ErrorLugares(f"Filtro desconocido: {filtro}")
+        raise ErrorLugares(f"Unknown filter: {filtro}")
 
     parametros = {
         "radius": min(int(radio), RADIO_MAXIMO), "lat": latitud, "lon": longitud,
@@ -41,14 +41,15 @@ def buscar_lugares(latitud, longitud, radio=5000, filtro="naturaleza"):
     try:
         respuesta = requests.get(URL, params=parametros, timeout=TIEMPO_MAXIMO)
     except requests.RequestException as error:
-        raise ErrorLugares(f"No se pudo conectar con OpenTripMap: {error}") from error
+        print(f"[Mapa] Sin conexión con OpenTripMap: {error}")
+        raise ErrorLugares("Could not reach OpenTripMap") from error
 
     if respuesta.status_code in (401, 403):
-        raise ErrorLugares("La clave de OpenTripMap no es válida")
+        raise ErrorLugares("The OpenTripMap API key is not valid")
     if respuesta.status_code == 429:
-        raise ErrorLugares("Demasiadas peticiones a OpenTripMap")
+        raise ErrorLugares("Too many searches in a row, wait a moment")
     if not respuesta.ok:
-        raise ErrorLugares(f"OpenTripMap ha devuelto el error HTTP {respuesta.status_code}")
+        raise ErrorLugares(f"OpenTripMap returned HTTP error {respuesta.status_code}")
 
     try:
         return [
@@ -64,4 +65,4 @@ def buscar_lugares(latitud, longitud, radio=5000, filtro="naturaleza"):
             if p.get("name")  #sin nombre no sirve de nada en el mapa
         ]
     except (ValueError, KeyError, TypeError, AttributeError) as error:
-        raise ErrorLugares("Respuesta inesperada de OpenTripMap") from error
+        raise ErrorLugares("OpenTripMap returned an unexpected answer") from error

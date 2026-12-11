@@ -9,20 +9,21 @@ INSERT INTO usuarios (nombre_usuario, email, contrasena_hash, puntos) VALUES
 
 INSERT INTO plantas (id_usuario, id_perfil, nombre_planta, descripcion_planta)
 SELECT u.id_usuario, pf.id_perfil, 'Sunny', 'En el balcón'
-FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'ana' AND pf.nombre_perfil = 'Hortensia'
+FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'ana' AND pf.nombre_perfil = 'Hydrangea'
 UNION ALL
 SELECT u.id_usuario, pf.id_perfil, 'Pinchos', NULL
-FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'mikel' AND pf.nombre_perfil = 'Lengua de suegra';
+FROM usuarios u, perfil_planta pf WHERE u.nombre_usuario = 'mikel' AND pf.nombre_perfil = 'Snake plant';
 
-INSERT INTO canciones (nombre_cancion, precio_puntos) VALUES
-    ('Cumpleaños feliz', 20),
-    ('Estrellita', 10)
+--Las canciones se guardan con su clave del repertorio (sensores/repertorio.py)
+INSERT INTO canciones (nombre_cancion) VALUES
+    ('cumpleanos_feliz'),
+    ('tetris')
 ON CONFLICT (nombre_cancion) DO NOTHING;
 
 INSERT INTO usuarios_canciones (id_usuario, id_cancion)
 SELECT u.id_usuario, c.id_cancion
 FROM usuarios u CROSS JOIN canciones c
-WHERE u.nombre_usuario = 'ana' AND c.nombre_cancion IN ('Himno de la Alegría', 'Estrellita');
+WHERE u.nombre_usuario = 'ana' AND c.nombre_cancion IN ('cumpleanos_feliz', 'tetris');
 
 --Una lectura cada hora durante las últimas 24 h para cada planta
 INSERT INTO datos_planta (id_planta, fecha, temperatura, humedad, luz, calidad_aire)

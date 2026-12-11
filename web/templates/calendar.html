@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -232,14 +232,22 @@
       // Convierte los datos para que no sean un JSON
       const datos = await respuesta.json().catch(() => null);
 
+      // Sin sesión no se ven plantas (cada usuario solo ve las suyas)
+      const avisoSesion = "🔒 Log in to see your plant's history.";
+
       // Conexión correcta, pero ese día no hay datos ni de la planta ni del tiempo
       if (!datos.hay_datos && !datos.clima) {
-        mostrar("📭", "Nothing saved for this day.");
+        mostrar("📭", datos.sesion ? "Nothing saved for this day." : avisoSesion);
         return;
       }
 
       // Si todo va bien: la planta (si hay) y debajo el tiempo de fuera (si hay)
-      const planta = datos.hay_datos ? datos.plantas.map(pintarPlanta).join("") : "";
+      let planta = "";
+      if (datos.hay_datos) {
+        planta = datos.plantas.map(pintarPlanta).join("");
+      } else if (!datos.sesion) {
+        planta = `<p>${avisoSesion}</p>`;
+      }
       const clima = datos.clima ? pintarClima(datos.clima) : "";
       mostrar("📊", planta + clima);
     }

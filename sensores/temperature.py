@@ -1,4 +1,3 @@
-import glob
 from seeed_dht import DHT
 from time import sleep, strftime
 

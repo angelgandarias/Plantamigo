@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -61,22 +61,16 @@
   </section>
 
   <div class="acciones">
-    <select id="cancion" title="Elige la canción"></select>
+    <select id="cancion" title="Choose a song"></select>
     <div class="volumen">
       <label for="volumen">
-        Volumen: <span id="volumen-valor">50%</span>
+        Volume: <span id="volumen-valor">50%</span>
       </label>
       <input type="range" id="volumen" min="0" max="100" value="50">
     </div>
     <button id="boton-melodia" onclick="tocarMelodia()">🎵 Play song</button>
     <div id="estado-melodia"></div>
   </div>
-
-  <!-- AVISO NARANJA -->
-  <!-- <div id="aviso" class="aviso" hidden> -->
-  <!--  <span id="aviso-texto"></span> -->
-  <!--  <button onclick="cerrarAviso()">✕</button> -->
-  <!--</div> -->
 
   <div id="aviso-lluvia" class="aviso-lluvia" hidden>
     <span>⚠️ Rain or storm: bring your plant inside!</span>
@@ -147,7 +141,7 @@
         mostrarEtiqueta("temp-valor", "temperatura", datos.temperatura);
         document.getElementById("temp-mensaje").textContent = e.mensaje;
         document.getElementById("temp-detalle").textContent =
-          datos.antiguedad_s > 30 ? `Última lectura hace ${datos.antiguedad_s} s` : "";
+          datos.antiguedad_s > 30 ? `Last reading ${datos.antiguedad_s} s ago` : "";
       } catch (err) {
         mostrarEtiqueta("temp-valor", "temperatura", null);
         document.getElementById("temp-mensaje").textContent = "Can't connect to the plant";
@@ -180,29 +174,15 @@
         mostrarEtiqueta("luz-valor", "luz", datos.luz);
         document.getElementById("luz-mensaje").textContent = e.mensaje;
         document.getElementById("luz-detalle").textContent =
-          datos.antiguedad_s > 30 ? `Última lectura hace ${datos.antiguedad_s} s` : "";
+          datos.antiguedad_s > 30 ? `Last reading ${datos.antiguedad_s} s ago` : "";
       } catch (err) {
         mostrarEtiqueta("luz-valor", "luz", null);
         document.getElementById("luz-mensaje").textContent = "Can't connect to the plant";
         
       }
     }
-    // AVISO NARANJA
-    //let avisoSecoMostrado = false
-    //let temporizadorAviso
 
-    // Aviso dentro de la página (no bloquea como alert); se cierra solo o con la ✕
-    //function mostrarAviso(texto, ms) {
-    //  document.getElementById("aviso-texto").textContent = texto;
-    //  document.getElementById("aviso").hidden = false;
-    //  clearTimeout(temporizadorAviso);
-    //  temporizadorAviso = setTimeout(cerrarAviso, ms);
-    //}
-    function cerrarAviso() {
-      document.getElementById("aviso").hidden = true;
-    }
-
-    // Aviso  de lluvia o tormenta 
+    // Aviso de lluvia o tormenta
     let avisoLluviaCerrado = false;
 
     async function comprobarClima() {
@@ -239,10 +219,6 @@
       if (h >= rangos.humedad_min) {
         return { icono: "🪴", mensaje: "The humidity is just right; the plant is happy!" };
       }
-      //if(!avisoSecoMostrado){
-      //mostrarAviso("The soil is dry; the plant needs to be watered!", 2000000)
-      //avisoSecoMostrado = true
-      //}
       return { icono: "🏜️", mensaje: "The soil is dry; the plant needs to be watered!" };
     }
 
@@ -253,7 +229,7 @@
 
         if (datos.humedad === null) {
           mostrarEtiqueta("hum-valor", "humedad", null);
-          document.getElementById("hum-mensaje").textContent = "Sin lectura de los sensores";
+          document.getElementById("hum-mensaje").textContent = "No reading from the sensors";
           return;
         }
         const e = estadoHumedad(datos.humedad);
@@ -261,7 +237,7 @@
         mostrarEtiqueta("hum-valor", "humedad", datos.humedad);
         document.getElementById("hum-mensaje").textContent = e.mensaje;
         document.getElementById("hum-detalle").textContent =
-          datos.antiguedad_s > 30 ? `Última lectura hace ${datos.antiguedad_s} s` : "";
+          datos.antiguedad_s > 30 ? `Last reading ${datos.antiguedad_s} s ago` : "";
       } catch (err) {
         mostrarEtiqueta("hum-valor", "humedad", null);
         document.getElementById("hum-mensaje").textContent = "Can't connect to the plant";
@@ -302,9 +278,11 @@
       const boton = document.getElementById("boton-melodia");
       const estado = document.getElementById("estado-melodia");
       boton.disabled = true;
-      estado.textContent = "Sonando...";
+      estado.textContent = "Playing...";
       try {
         const cancion = document.getElementById("cancion").value;
+        // Entre 1000 y no entre 100 a propósito: el buzzer suena muy fuerte, así que el
+        // 100 % del control equivale a 0.1 en el buzzer (el 50 % del control, a 0.05)
         const volumen = Number(inputVolumen.value) / 1000;
         const r = await fetch("/api/melodia", {
           method: "POST",

@@ -30,7 +30,7 @@ def mostrar_aviso(fila1, fila2, segundos=10):
 # Función principal
 if __name__ == "__main__":
     try:
-        mostrar_texto(FILA1, FILA2)
+        mostrar_texto("Plantamigo", "LCD test")
 
         # Mantiene el programa vivo
         while True:

@@ -1,8 +1,5 @@
--- Catálogo inicial de canciones y perfiles de planta. Se puede ejecutar varias veces.
-
-INSERT INTO canciones (nombre_cancion, precio_puntos) VALUES
-    ('Himno de la Alegría', 0)
-ON CONFLICT (nombre_cancion) DO NOTHING;
+-- Catálogo inicial de perfiles de planta. Se puede ejecutar varias veces.
+-- (Las canciones se dan de alta al comprarlas; la inicial está en monedas.CANCIONES_INICIALES)
 
 -- Catálogo de perfiles de planta (8 tipos). Se ejecuta después de schema.sql.
 -- Si ya existen, los actualiza por nombre.

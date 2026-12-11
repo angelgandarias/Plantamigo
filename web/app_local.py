@@ -10,10 +10,9 @@ Sustituye el hardware por versiones simuladas ANTES de importar app.py
 - Luz (grove.py): un GroveLightSensor falso.
 - Buzzer (gpiozero): imprime las notas por consola en lugar de sonar (dura lo mismo que la canción).
 
-La base de datos sigue siendo real: define DATABASE_URL si quieres usar el calendario.
-OJO: si defines también ID_PLANTA, se activan el acumulador y el cierre de día como en la Pi:
-las lecturas simuladas se apuntan en web/instance/lecturas_hoy.jsonl cada 5 min y las medias
-del día (simuladas) se guardan en esa BD.
+La base de datos sigue siendo real (DATABASE_URL en el .env). Solo se arrancan los hilos de
+lectura de sensores y el del clima: las lecturas simuladas NO se apuntan para las medias
+del día, así que el calendario no se llena con datos inventados.
 """
 
 import os

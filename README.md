@@ -27,7 +27,7 @@ Puesta en marcha (desde la raíz del repositorio):
 
 La página **Chat** (`/chat`) permite hablar con la planta. En cada mensaje,
 `web/asistente.py` construye el *system prompt* con el perfil de la planta
-(tabla `plantas`, según `ID_PLANTA`), las lecturas actuales de los sensores
+(la última planta del dueño de la Raspberry; ver `USUARIO_RASPBERRY`), las lecturas actuales de los sensores
 y el tiempo de fuera (si hay clave de OpenWeatherMap), y lo envía a un LLM.
 
 Funciona con cualquier proveedor compatible con la API de OpenAI
@@ -56,7 +56,7 @@ python web/app_local.py
 ```
 
 - Sin `LLM_BASE_URL` o `LLM_MODEL`, la web funciona igual y el chat muestra un aviso.
-- Sin `ID_PLANTA` o sin base de datos, el chat usa un perfil genérico ("Plantamigo").
+- Si el dueño de la Raspberry no tiene planta, o no hay base de datos, el chat usa un perfil genérico ("Plantamigo").
 - Las conversaciones no se guardan: el historial vive solo en el navegador y se pierde al recargar.
   Los mensajes sí se envían al proveedor del LLM.
 - Cada IP puede enviar como mucho 10 mensajes por minuto (`MENSAJES_POR_MINUTO` en `asistente.py`),

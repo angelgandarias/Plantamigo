@@ -20,11 +20,6 @@ UBICACION_PREDETERMINADA = LocationInfo(
 )
 
 
-def ubicacion(nombre, region, zona_horaria, latitud, longitud):
-    """Crea una ubicación (p. ej. a partir de los datos de un perfil de usuario)."""
-    return LocationInfo(nombre, region, zona_horaria, latitud, longitud)
-
-
 def es_de_dia(ubicacion=UBICACION_PREDETERMINADA, momento=None):
     """True si `momento` (por defecto, ahora) está entre la salida y la puesta del sol."""
     zona = ZoneInfo(ubicacion.timezone)

@@ -35,20 +35,18 @@ def test_crear_esquema_es_idempotente(bd):
     bd.crear_esquema()
 
 
-def test_usuario_y_credenciales(bd):
-    id_usuario = bd.crear_usuario("ana", "Ana@example.com", "secreta")
-
-    usuario = bd.comprobar_credenciales("ana", "secreta")
-    assert usuario["id_usuario"] == id_usuario
-    assert usuario["puntos"] == 0
-    assert "contrasena_hash" not in usuario
-    assert bd.comprobar_credenciales("ana", "mala") is None
+def usuario(bd, nombre):
+    """Crea un usuario como lo hace el login con Google y devuelve su id_usuario."""
+    return bd.usuario_google(f"sub-{nombre}", f"{nombre}@example.com")["id_usuario"]
 
 
 def test_email_unico_sin_distinguir_mayusculas(bd):
-    bd.crear_usuario("ana", "ana@example.com", "x")
+    usuario(bd, "ana")
     with pytest.raises(psycopg.errors.UniqueViolation):
-        bd.crear_usuario("otra", "ANA@example.com", "x")
+        with bd.conectar() as conexion:
+            conexion.execute(
+                "INSERT INTO usuarios (nombre_usuario, email) VALUES ('otra', 'ANA@example.com')"
+            )
 
 
 def test_usuario_google(bd):
@@ -56,62 +54,55 @@ def test_usuario_google(bd):
     nuevo = bd.usuario_google("sub-1", "luis@gmail.com")
     assert nuevo["nombre_usuario"] == "luis"
     assert "contrasena_hash" not in nuevo
-    assert bd.comprobar_credenciales("luis", "") is None  #no puede entrar con contraseña
 
     #Segunda vez: es el mismo usuario, no se duplica
     assert bd.usuario_google("sub-1", "luis@gmail.com")["id_usuario"] == nuevo["id_usuario"]
 
-    #Cuenta existente con ese email: se vincula a Google
-    id_ana = bd.crear_usuario("ana", "Ana@example.com", "secreta")
+    #Cuenta existente con ese email pero sin Google (p. ej. las de datos_prueba.sql): se vincula
+    with bd.conectar() as conexion:
+        id_ana = conexion.execute(
+            """INSERT INTO usuarios (nombre_usuario, email, contrasena_hash)
+               VALUES ('ana', 'Ana@example.com', 'hash_de_prueba') RETURNING id_usuario"""
+        ).fetchone()["id_usuario"]
     assert bd.usuario_google("sub-2", "ana@example.com")["id_usuario"] == id_ana
-    assert bd.comprobar_credenciales("ana", "secreta") is not None  #su contraseña sigue valiendo
 
     #Nombre de usuario ya cogido: se le añade un número
     assert bd.usuario_google("sub-3", "luis@otro.com")["nombre_usuario"] == "luis2"
 
 
-def test_lecturas_de_planta(bd):
-    id_usuario = bd.crear_usuario("ana", "ana@example.com", "x")
-    id_planta = bd.crear_planta(id_usuario, perfil(bd, "Hydrangea"), "Sunny")
+def test_plantas_de_usuario(bd):
+    id_usuario = usuario(bd, "ana")
+    bd.crear_planta(id_usuario, perfil(bd, "Hydrangea"), "Sunny", "En el balcón")
 
-    bd.guardar_lectura(id_planta, temperatura=21.4, humedad=55)
-    bd.guardar_lectura(id_planta, luz=300.5)
-
-    lecturas = bd.ultimas_lecturas(id_planta)
-    assert len(lecturas) == 2
-    assert lecturas[0]["luz"] == pytest.approx(300.5)
-    assert float(lecturas[1]["temperatura"]) == 21.4
-    assert [p["nombre_planta"] for p in bd.plantas_de_usuario(id_usuario)] == ["Sunny"]
+    plantas = bd.plantas_de_usuario(id_usuario)
+    assert [(p["nombre_planta"], p["tipo_planta"]) for p in plantas] == [("Sunny", "Hydrangea")]
+    assert plantas[0]["descripcion_planta"] == "En el balcón"
+    assert plantas[0]["luz_min"] is not None  #trae también los rangos del perfil
+    assert bd.plantas_de_usuario(usuario(bd, "luis")) == []
 
 
-def test_obtener_planta(bd):
-    id_planta = bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), perfil(bd, "Hydrangea"), "Sunny", "En el balcón")
-    planta = bd.obtener_planta(id_planta)
-    assert (planta["nombre_planta"], planta["tipo_planta"]) == ("Sunny", "Hydrangea")
-    assert planta["descripcion_planta"] == "En el balcón"
-    assert planta["luz_min"] is not None  #trae también los rangos del perfil
-    assert bd.obtener_planta(id_planta + 1) is None
+def test_datos_del_dia(bd):
+    from datetime import date
+    from web.basedatos.acumulador import guardar_media_diaria
+    from web.basedatos.consultas import datos_del_dia
 
+    hoy = date.today()
+    ana, luis = usuario(bd, "ana"), usuario(bd, "luis")
+    assert datos_del_dia(hoy, ana) == {"fecha": hoy.isoformat(), "hay_datos": False, "plantas": []}
 
-def test_media_y_limpieza(bd):
-    id_planta = bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), perfil(bd, "Hydrangea"), "Sunny")
-    assert bd.media_y_limpieza(id_planta) is None  #sin lecturas
+    id_planta = bd.crear_planta(ana, perfil(bd, "Hydrangea"), "Sunny")
+    guardar_media_diaria(id_planta, hoy, {"temperatura": 21.4, "humedad": 55.0, "luz": None})
+    id_otra = bd.crear_planta(luis, perfil(bd, "Pothos"), "La de Luis")
+    guardar_media_diaria(id_otra, hoy, {"temperatura": 18.0, "humedad": 40.0, "luz": 50.0})
 
-    #10 lecturas, una por minuto, con humedad 10, 20, ..., 100
-    with bd.conectar() as conexion:
-        for i in range(1, 11):
-            conexion.execute(
-                """INSERT INTO datos_planta (id_planta, fecha, humedad)
-                   VALUES (%s, now() - make_interval(mins => %s), %s)""",
-                (id_planta, 10 - i, i * 10),
-            )
-
-    resumen = bd.media_y_limpieza(id_planta)
-    assert resumen["lecturas"] == 7
-    assert resumen["humedad"] == 70.0  #media de 40..100
-    assert resumen["temperatura"] is None  #ese sensor no tiene datos
-    assert resumen["borradas"] == 3
-    assert len(bd.ultimas_lecturas(id_planta)) == 7
+    #Cada usuario solo ve sus plantas
+    assert [p["nombre"] for p in datos_del_dia(hoy, luis)["plantas"]] == ["La de Luis"]
+    datos = datos_del_dia(hoy, ana)
+    assert [p["nombre"] for p in datos["plantas"]] == ["Sunny"]
+    planta = datos["plantas"][0]
+    assert (planta["nombre"], planta["tipo"]) == ("Sunny", "Hydrangea")
+    assert (planta["temperatura_media"], planta["humedad_media"], planta["luz_media"]) == (21.4, 55.0, None)
+    assert planta["rangos"]["humedad_min"] == 60.0  #los del perfil Hydrangea
 
 
 def test_clima_del_dia(bd):
@@ -143,36 +134,54 @@ def test_clima_del_dia(bd):
 
 def test_perfil_inexistente(bd):
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
-        bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), 999999, "Sunny")
+        bd.crear_planta(usuario(bd, "ana"), 999999, "Sunny")
 
 
 def test_no_se_borra_un_perfil_en_uso(bd):
-    bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), perfil(bd, "Hydrangea"), "Sunny")
+    bd.crear_planta(usuario(bd, "ana"), perfil(bd, "Hydrangea"), "Sunny")
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         with bd.conectar() as conexion:
             conexion.execute("DELETE FROM perfil_planta WHERE nombre_perfil = 'Hydrangea'")
 
 
 def test_humedad_fuera_de_rango(bd):
-    id_planta = bd.crear_planta(bd.crear_usuario("ana", "a@e.com", "x"), perfil(bd, "Snake plant"), "Pinchos")
+    id_planta = bd.crear_planta(usuario(bd, "ana"), perfil(bd, "Snake plant"), "Pinchos")
     with pytest.raises(psycopg.errors.CheckViolation):
-        bd.guardar_lectura(id_planta, humedad=120)
+        with bd.conectar() as conexion:
+            conexion.execute("INSERT INTO datos_planta (id_planta, humedad) VALUES (%s, 120)", (id_planta,))
 
 
 def test_comprar_cancion(bd):
-    id_usuario = bd.crear_usuario("ana", "ana@example.com", "x")
-    with bd.conectar() as conexion:
-        id_cancion = conexion.execute(
-            "INSERT INTO canciones (nombre_cancion, precio_puntos) VALUES ('Prueba', 10)"
-            " ON CONFLICT (nombre_cancion) DO UPDATE SET precio_puntos = 10 RETURNING id_cancion"
-        ).fetchone()["id_cancion"]
+    id_usuario = usuario(bd, "ana")
+    bd.sumar_puntos(id_usuario, -bd.puntos_de_usuario(id_usuario))  #se queda a 0
 
     with pytest.raises(bd.PuntosInsuficientes):
-        bd.comprar_cancion(id_usuario, id_cancion)
-    assert bd.canciones_de_usuario(id_usuario) == []  #rollback
+        bd.comprar_cancion(id_usuario, "tetris", 10)
+    assert bd.canciones_de_usuario(id_usuario) == []  #rollback: ni canción ni cobro
 
     bd.sumar_puntos(id_usuario, 15)
-    bd.comprar_cancion(id_usuario, id_cancion)
-    bd.comprar_cancion(id_usuario, id_cancion)  #repetir no cobra dos veces
-    assert [c["nombre_cancion"] for c in bd.canciones_de_usuario(id_usuario)] == ["Prueba"]
-    assert bd.sumar_puntos(id_usuario, 0) == 5
+    assert bd.comprar_cancion(id_usuario, "tetris", 10) is True
+    assert bd.comprar_cancion(id_usuario, "tetris", 10) is False  #repetir no cobra dos veces
+    assert [c["nombre_cancion"] for c in bd.canciones_de_usuario(id_usuario)] == ["tetris"]
+    assert bd.puntos_de_usuario(id_usuario) == 5
+
+
+def test_usuario_google_empieza_con_monedas(bd):
+    nuevo = bd.usuario_google("sub-1", "luis@gmail.com")
+    assert bd.puntos_de_usuario(nuevo["id_usuario"]) == bd.PUNTOS_INICIALES
+
+
+def test_planta_de_la_raspberry(bd):
+    assert bd.planta_de_la_raspberry() is None  #no hay usuarios
+    dueno = usuario(bd, "ana")
+    otro = usuario(bd, "luis")
+    assert bd.planta_de_la_raspberry() is None  #el dueño no tiene plantas
+
+    bd.crear_planta(dueno, perfil(bd, "Hydrangea"), "Primera")
+    bd.crear_planta(dueno, perfil(bd, "Pothos"), "Segunda")
+    bd.crear_planta(otro, perfil(bd, "Geranium"), "La de Luis")  #la última creada, pero de otro
+
+    #Por defecto, el dueño es el primer usuario: su última planta
+    assert bd.planta_de_la_raspberry()["nombre_planta"] == "Segunda"
+    #Con el dueño indicado (USUARIO_RASPBERRY), la de ese usuario
+    assert bd.planta_de_la_raspberry(otro)["nombre_planta"] == "La de Luis"

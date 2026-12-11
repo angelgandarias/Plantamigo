@@ -28,7 +28,7 @@ from sensores.lightSensor import leer_luz
 from sensores.moisture import abrir_bus, leer_dos_humedades, media
 from basedatos.acumulador import Acumulador, guardar_media_diaria
 from basedatos.consultas import datos_del_dia, clima_del_dia, ErrorConexionBD, ErrorConsultaBD
-from basedatos import ultima_planta, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil, borrar_usuario, guardar_clima
+from basedatos import planta_de_la_raspberry, usuario_google, perfiles_planta, crear_planta, plantas_de_usuario, perfil_por_nombre, crear_perfil, borrar_usuario, guardar_clima
 from ciclo_solar import es_de_dia, UBICACION_PREDETERMINADA
 from clima import leer_clima, ErrorClima, hay_lluvia_o_tormenta, ESTADOS_DE_LLUVIA
 from lugares import buscar_lugares, ErrorLugares
@@ -53,7 +53,8 @@ if not app.secret_key:
     app.secret_key = secrets.token_hex(32)
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
-sonando = threading.Lock()
+sonando = threading.Lock()   # buzzer: una melodía o pitido a la vez
+pantalla = threading.Lock()  # LCD: un aviso a la vez
 BUS_I2C = abrir_bus()  # ADC del hat (humedad en A2 y A4), se abre una sola vez
 
 ultima = {"temperatura": None, "hora": None, "luz": None}
@@ -62,7 +63,8 @@ ultima = {"temperatura": None, "hora": None, "luz": None}
 ultima_humedad = {"humedad": None, "hora": None}
 
 # --- Modo prueba (Eliminar al final)
-MODO_PRUEBAS = os.environ.get("MODO_PRUEBAS", "1") == "1"
+# Desactivado salvo que se ponga MODO_PRUEBAS=1 en el .env: con él, cualquiera puede falsear los sensores
+MODO_PRUEBAS = os.environ.get("MODO_PRUEBAS", "0") == "1"
 valores_de_prueba = {"temperatura": None, "humedad": None, "luz": None}
 
 def valor_sensor(nombre):
@@ -87,7 +89,7 @@ RUTA_FICHERO = os.path.join(CARPETA_WEB, "instance", "lecturas_hoy.jsonl")
 def guardar_dia(dia, medias):
     planta = perfil_planta()
     if planta is None:
-        print("[BD] No hay ninguna planta creada: no se guarda la media del día")
+        print("[BD] El dueño de la Raspberry no tiene ninguna planta: no se guarda la media del día")
         return
     guardar_media_diaria(planta["id_planta"], dia, medias)
 
@@ -111,13 +113,16 @@ def ensenar_aviso_en_pantalla(aviso):
     fila1 = TEXTOS_AVISOS[aviso][0]
     fila2 = TEXTOS_AVISOS[aviso][1]
 
+    # "encharcada" no pita, así que no coge "sonando" (no bloquea la melodía de riego),
+    # pero sí "pantalla" para no pisarse con otro aviso. Orden siempre: sonando -> pantalla
     if aviso == "encharcada":
-        mostrar_texto(fila1, fila2)
-        time.sleep(10)
-        mostrar_texto("")  # deja la pantalla en blanco
+        with pantalla:
+            mostrar_texto(fila1, fila2)
+            time.sleep(10)
+            mostrar_texto("")  # deja la pantalla en blanco
         return
 
-    with sonando:
+    with sonando, pantalla:
         mostrar_aviso(fila1, fila2)
 
 def comprobar_avisos():
@@ -149,7 +154,13 @@ def lector_humedad_en_segundo_plano():
         if humedad is not None:
             ultima_humedad["humedad"] = round(humedad, 1)
             ultima_humedad["hora"] = time.time()
-        comprobar_avisos()
+
+        # Si falla algo al comprobar los avisos, se avisa por consola pero el hilo sigue vivo:
+        # si muriera, dejaría de leerse la humedad hasta reiniciar la app
+        try:
+            comprobar_avisos()
+        except Exception as error:
+            print(f"[Avisos] No se pudieron comprobar los avisos: {error}")
 
         time.sleep(INTERVALO)
 
@@ -237,10 +248,20 @@ def elegir_planta():
         return redirect("/login")
 
     if request.method == "POST":
-        id_usuario = session["id_usuario"]
-        id_perfil = int(request.form["id_perfil"])
-        nombre = request.form["nombre_planta"]
-        crear_planta(id_usuario, id_perfil, nombre)
+        try:
+            id_perfil = int(request.form["id_perfil"])
+        except (KeyError, ValueError):
+            return formulario_planta("Choose a plant type from the list.")
+        if id_perfil not in [p["id_perfil"] for p in perfiles_planta()]:
+            return formulario_planta("Choose a plant type from the list.")
+
+        nombre = request.form.get("nombre_planta", "").strip()
+        if not nombre:
+            return formulario_planta("Your plant needs a name.")
+        if len(nombre) > 100:
+            return formulario_planta("Names can be 100 characters long at most.")
+
+        crear_planta(session["id_usuario"], id_perfil, nombre)
 
         olvidar_planta()
         return redirect("/")
@@ -313,12 +334,18 @@ def api_pruebas():
     if not MODO_PRUEBAS:
         return jsonify(mensaje="Test mode is off"), 404
 
-    datos = request.get_json()
-    sensor = datos["sensor"]
-    valor = datos["valor"]
+    datos = request.get_json(silent=True) or {}
+    sensor = datos.get("sensor")
+    valor = datos.get("valor")
 
     if sensor not in valores_de_prueba:
         return jsonify(mensaje="Unknown sensor"), 400
+
+    # El valor tiene que ser un número (o null para volver a la lectura real): un texto
+    # haría fallar las comparaciones con los rangos al buscar los avisos
+    es_numero = isinstance(valor, (int, float)) and not isinstance(valor, bool)
+    if valor is not None and not es_numero:
+        return jsonify(mensaje="The value must be a number or null"), 400
 
     valores_de_prueba[sensor] = valor
     return jsonify(valores_de_prueba)
@@ -333,7 +360,7 @@ def mapa():
     if "id_usuario" in session:
         quedan_hoy = lugares_que_quedan_hoy(session["id_usuario"])
 
-        return render_template("map.html", lat=UBICACION_PREDETERMINADA.latitude, lon=UBICACION_PREDETERMINADA.longitude, quedan_hoy=quedan_hoy)
+    return render_template("map.html", lat=UBICACION_PREDETERMINADA.latitude, lon=UBICACION_PREDETERMINADA.longitude, quedan_hoy=quedan_hoy)
 
 
 #Lugares de naturaleza cerca de un punto (la clave de OpenTripMap se queda en el servidor)
@@ -344,9 +371,9 @@ def api_lugares():
         lon = float(request.args["lon"])
         radio = int(request.args.get("radio", 5000))
     except (KeyError, ValueError):
-        return jsonify(error="Parámetros lat, lon o radio no válidos"), 400
+        return jsonify(error="Invalid lat, lon or radius"), 400
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-        return jsonify(error="Coordenadas fuera de rango"), 400
+        return jsonify(error="Coordinates out of range"), 400
     try:
         return jsonify(lugares=buscar_lugares(lat, lon, radio, request.args.get("filtro", "naturaleza")))
     except ErrorLugares as error:
@@ -414,7 +441,8 @@ def tienda():
             "comprada": clave in mis_canciones,
         }
         canciones.append(cancion)
-    return render_template("tienda.html", canciones=canciones, monedas=monedas.ver_monedas(session.get("id_usuario")))
+    return render_template("tienda.html", canciones=canciones, monedas=monedas.ver_monedas(session.get("id_usuario")),
+                           precio=monedas.PRECIO_CANCION)
 
 @app.route("/api/tienda/comprar", methods=["POST"])
 def api_comprar():
@@ -426,11 +454,18 @@ def api_comprar():
     if "id_usuario" not in session:
         return jsonify(mensaje="Log in to buy songs"), 401
 
-    if monedas.gastar_monedas(session["id_usuario"], 100):
-        monedas.anadir_cancion(session["id_usuario"], cancion)
+    try:
+        resultado = monedas.comprar_cancion(session["id_usuario"], cancion)
+    except Exception as error:
+        print(f"[BD] No se pudo comprar la canción: {error}")
+        return jsonify(mensaje="Could not buy the song"), 503
+
+    if resultado == "comprada":
         return jsonify(mensaje="Song bought! 🎉")
+    elif resultado == "ya_la_tiene":
+        return jsonify(mensaje="You already have this song!"), 409
     else:
-        return jsonify(mensaje="Not enough coins!")
+        return jsonify(mensaje="Not enough coins!"), 400
 
 @app.route("/api/monedas")
 def api_monedas():
@@ -559,12 +594,15 @@ def tocar_melodia():
         cancion = data.get("cancion") or CANCION_PREDETERMINADA
         if not monedas.tiene_cancion(session.get("id_usuario"), cancion):
             return jsonify(mensaje="You don't have this song yet. Buy it in the shop! 🛒"), 403
-        volumen = float(data.get("volumen", VOLUMEN))
+        try:
+            volumen = float(data.get("volumen", VOLUMEN))
+        except (TypeError, ValueError):
+            return jsonify(mensaje="The volume must be a number"), 400
         volumen = max(0.0, min(1.0, volumen))
         tocar(cancion, volumen)
         return jsonify(mensaje="Song finished! 🌼")
     except Exception as error:
-        return jsonify(mensaje=f"Error con el buzzer: {error}"), 500
+        return jsonify(mensaje=f"Buzzer error: {error}"), 500
     finally:
         sonando.release()
 
@@ -577,11 +615,17 @@ def api_dia(fecha):
     try:
         dia = datetime.strptime(fecha, "%Y-%m-%d").date()
     except ValueError:
-        return jsonify(error="fecha", mensaje="Fecha no válida"), 400
+        return jsonify(error="fecha", mensaje="Invalid date"), 400
 
-    #Llama a datos_del_dia de consultas.py que consulta Postgres y devuelve el resultado como JSON al navegador
+    #Llama a datos_del_dia de consultas.py que consulta Postgres y devuelve el resultado como JSON al navegador.
+    #Cada usuario solo ve sus plantas; sin sesión no se ve ninguna (el clima sí, porque no es de nadie)
+    id_usuario = session.get("id_usuario")
     try:
-        datos = datos_del_dia(dia)
+        if id_usuario is None:
+            datos = {"fecha": dia.isoformat(), "hay_datos": False, "plantas": []}
+        else:
+            datos = datos_del_dia(dia, id_usuario)
+        datos["sesion"] = id_usuario is not None
         # Completa los rangos que el perfil deje en NULL, igual que en la página principal
         for planta in datos["plantas"]:
             planta["rangos"] = rangos_de(planta["rangos"])
@@ -599,15 +643,29 @@ def api_dia(fecha):
         return jsonify(datos)
     except ErrorConexionBD as error:
         print(f"[BD] No se pudo conectar: {error}")
-        return jsonify(error="conexion", mensaje="No se ha podido conectar con la base de datos"), 503
+        return jsonify(error="conexion", mensaje="Could not connect to the database"), 503
     except ErrorConsultaBD as error:
         print(f"[BD] Error en la consulta: {error}")
-        return jsonify(error="consulta", mensaje="La base de datos ha dado un error al consultar"), 500
+        return jsonify(error="consulta", mensaje="The database returned an error"), 500
 
 
-#La Raspberry cuida de una sola maceta: la ÚLTIMA planta que se ha creado.
+#La Raspberry cuida de una sola maceta: la ÚLTIMA planta que ha creado su dueño.
+#El dueño es el usuario USUARIO_RASPBERRY del .env (su id_usuario) o, si no está,
+#el primer usuario que se registró. Así, si otro usuario crea una planta, no cambia.
 #Se guarda en memoria para no preguntar a la BD cada 5 segundos,
 #y se vuelve a leer cuando se crea una planta nueva (ver olvidar_planta).
+#Dueño de la Raspberry. Si no se pone (o no es un número) se usa el primer usuario registrado
+def leer_usuario_raspberry():
+    valor = os.environ.get("USUARIO_RASPBERRY", "").strip()
+    if not valor:
+        return None
+    try:
+        return int(valor)
+    except ValueError:
+        print(f"AVISO: USUARIO_RASPBERRY='{valor}' no es un número; se usa el primer usuario registrado")
+        return None
+
+USUARIO_RASPBERRY = leer_usuario_raspberry()
 REINTENTO_PERFIL = 60
 _perfil = {"planta": None, "leido": False, "ultimo_fallo": None}
 
@@ -622,8 +680,10 @@ def perfil_planta():
         return None
 
     try:
-        _perfil["planta"] = ultima_planta()
+        _perfil["planta"] = planta_de_la_raspberry(USUARIO_RASPBERRY)
         _perfil["leido"] = True
+        if _perfil["planta"] is None and USUARIO_RASPBERRY is not None:
+            print(f"AVISO: el usuario {USUARIO_RASPBERRY} (USUARIO_RASPBERRY) no existe o no tiene plantas")
     except Exception as error:
         print(f"[BD] No se pudo leer la planta: {error}")
         _perfil["ultimo_fallo"] = time.time()
@@ -698,7 +758,13 @@ def api_planta_reconocer():
     foto = data.get("foto")
 
     try:
-        resultado = identificar_planta(foto, [p["nombre_perfil"] for p in perfiles_planta()])
+        catalogo = [p["nombre_perfil"] for p in perfiles_planta()]
+    except Exception as error:
+        print(f"[BD] No se pudo leer el catálogo: {error}")
+        return jsonify(error="bd", mensaje="Could not connect to the database"), 503
+
+    try:
+        resultado = identificar_planta(foto, catalogo)
     except FotoNoValida as error:
         return jsonify(error="foto", mensaje=str(error)), 400
     except ErrorAsistente as error:
@@ -707,7 +773,11 @@ def api_planta_reconocer():
     tipo = resultado["tipo"]
     comun = resultado["nombre_comun"]
 
-    perfil = perfil_por_nombre(tipo) if tipo else None
+    try:
+        perfil = perfil_por_nombre(tipo) if tipo else None
+    except Exception as error:
+        print(f"[BD] No se pudo leer el perfil: {error}")
+        return jsonify(error="bd", mensaje="Could not connect to the database"), 503
     id_perfil = perfil["id_perfil"] if perfil else None
 
     # Si la planta está en el catálogo, la descripción y los rangos de la BD

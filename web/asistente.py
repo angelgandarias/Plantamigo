@@ -249,13 +249,16 @@ def _pedir_al_llm(mensajes, temperature=None):
     except (urllib.error.URLError, TimeoutError) as error:
         print(f"[LLM] Sin conexión: {error}")
         raise ErrorAsistente("Could not reach the LLM.") from error
+    except ValueError as error:  # la respuesta no es JSON (p. ej. una página HTML de error)
+        print(f"[LLM] La respuesta no es JSON: {error}")
+        raise ErrorAsistente("The LLM returned an unexpected answer.") from error
 
     try:
         texto = datos["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as error:
         print(f"[LLM] Respuesta inesperada: {str(datos)[:300]}")
         raise ErrorAsistente("The LLM returned an unexpected answer.") from error
-    if not texto or not texto.strip():
+    if not isinstance(texto, str) or not texto.strip():
         raise ErrorAsistente("The LLM returned an empty answer.")
     return texto.strip()
 
@@ -326,6 +329,9 @@ def identificar_planta(foto, tipos):
         datos = json.loads(_json_del_texto(texto))
     except json.JSONDecodeError:
         print(f"[LLM] La identificación no es JSON: {texto[:200]}")
+        return {"tipo": None, "nombre_comun": "", "descripcion": "", "rangos": None}
+    if not isinstance(datos, dict):  # p. ej. una lista o un número suelto
+        print(f"[LLM] La identificación no es un objeto JSON: {texto[:200]}")
         return {"tipo": None, "nombre_comun": "", "descripcion": "", "rangos": None}
 
     tipo = datos.get("tipo")
