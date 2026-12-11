@@ -134,7 +134,7 @@ def comprobar_avisos():
     humedad = valor_sensor("humedad")
     luz = valor_sensor("luz")
 
-    avisos_ahora = buscar_avisos(temperatura, humedad, luz, rangos, es_de_dia())
+    avisos_ahora = buscar_avisos(temperatura, humedad, luz, rangos, True)
 
     for aviso in avisos_ahora:
         if aviso not in avisos_anteriores:
